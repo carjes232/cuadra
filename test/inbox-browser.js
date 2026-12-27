@@ -168,6 +168,12 @@ try {
   const response = structuredClone(example);
   response.documents = response.documents.slice(2);
   response.documents[0].merchant = '<img src=x onerror="bad()">';
+  response.documents[0].rows.unshift({
+    ...response.documents[0].rows[0],
+    label: "Included tax",
+    amountText: "0,00",
+    cents: 0,
+  });
   await page.evaluate((payload) => {
     globalThis.sessions = [];
     Object.defineProperty(globalThis, "LanguageModel", {
@@ -214,6 +220,11 @@ try {
   assert.equal(await $("#inbox img").count(), 1);
   assert.ok((await $("#original").getAttribute("src")).startsWith("blob:"));
   assert.match(await content(".evidence"), /On-device reading/);
+  assert.match(await content(".evidence"), /Included tax · 0,00/);
+  assert.match(await content(".evidence"), /No reference/);
+  assert.equal(await $(".line").count(), 3);
+  // Test data with a corrected reference and an ambiguous source date.
+  await fill("#source-ref", "QO81");
   await fill("#description", "Travel snack");
   await fill("#transaction-date", "2026-06-07");
   await select("#currency", "USD");
@@ -226,6 +237,11 @@ try {
     /amountText|dateText|blob:|test\.png|onerror/,
   );
   const confirmed = await saved();
+  assert.doesNotMatch(confirmed, /Included tax/);
+  assert.equal(
+    JSON.parse(confirmed).books[0].entries.at(-1).origins[0].ref,
+    "QO81",
+  );
   await page.evaluate(() => {
     LanguageModel.create = async () => ({
       prompt(messages, { signal }) {

@@ -35,6 +35,21 @@ export function signedCents(value) {
   const raw = value.trim().replace(/^−/, "-");
   return raw.startsWith("-") ? -cents(raw.slice(1)) : cents(raw);
 }
+// Keep the printed evidence unchanged. Only normalize separators when the
+// two decimal digits make their role clear. Never infer a currency from them.
+function printedCents(amountText, allowZero) {
+  const raw = amountText
+    .replace(/\s*(credit|debit)$/i, "")
+    .replace(/^\$[-−]/, "-$");
+  const prefix = /^[-−]?(?:\$\s*)?/.exec(raw)[0];
+  let digits = raw.slice(prefix.length);
+  if (/^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(digits))
+    digits = digits.replaceAll(",", "");
+  else if (/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{2}$/.test(digits))
+    digits = digits.replaceAll(".", "").replace(",", ".");
+  if (allowZero && /^0+(?:\.0{1,2})?$/.test(digits)) return 0;
+  return signedCents(prefix + digits);
+}
 function parseLine(row, receipt) {
   exact(row, ["label", "amountText", "cents", "status", "time", "ref"]);
   const label = field(row.label, "the description");
@@ -51,18 +66,16 @@ function parseLine(row, receipt) {
     states.includes(row.status),
     "Check whether each row is a receipt item, total or statement entry.",
   );
+  const item = row.status === "item";
   check(
     Number.isSafeInteger(row.cents) &&
-      row.cents !== 0 &&
+      (item || row.cents !== 0) &&
       Math.abs(row.cents) <= 9999999999,
-    "Amounts must be nonzero integer cents within the supported range.",
+    "Use integer cents within range. Only receipt items can be zero.",
   );
   // Allow a credit printed as an unsigned number. Reject contradictory signs,
   // rounded values and mismatched digit strings before adding anything.
-  const printed = amountText
-    .replace(/\s*(credit|debit)$/i, "")
-    .replace(/^\$-/, "-$");
-  const amount = signedCents(printed);
+  const amount = printedCents(amountText, item);
   check(
     Math.abs(amount) === Math.abs(row.cents) &&
       !(amount < 0 && row.cents > 0) &&
@@ -147,7 +160,13 @@ export function parseImport(text, account = "Card 1") {
         (count += doc.rows.length) <= 100,
       "Each document needs rows. Use at most 100 rows per import.",
     );
-    const rows = doc.rows.map((row) => parseLine(row, receipt));
+    const rows = doc.rows.map((row, i) => {
+      try {
+        return parseLine(row, receipt);
+      } catch (err) {
+        throw Error("Document " + id + ", row " + (i + 1) + ". " + err.message);
+      }
+    });
     const ambiguous = dateText?.match(/^(\d\d?)[./-](\d\d?)[./-]\d{2,4}$/);
     const date =
       !dateText ||
@@ -173,7 +192,12 @@ export function parseImport(text, account = "Card 1") {
       totals.length === 1 && items.length && items.length <= 50,
       "Each receipt needs 1 to 50 items and exactly one printed total.",
     );
-    return [make(totals[0], 0, items)];
+    const billable = items.filter((row) => row.amount !== 0);
+    check(billable.length, "Check receipt " + id + ". Include a nonzero item.");
+    const draft = make(totals[0], 0, billable);
+    if (billable.length !== items.length)
+      draft.zeroItems = items.filter((row) => row.amount === 0);
+    return [draft];
   });
 }
 
@@ -292,15 +316,32 @@ export function reviewedEntry(source, fields, book, personal) {
     );
   }
   const sign = fields.type === "refund" ? -1 : 1;
+  const ref =
+    fields.ref === undefined
+      ? source.ref
+      : fields.ref.trim()
+        ? field(fields.ref, "the reference", 48)
+        : null;
+  const label = field(fields.label, "the description");
+  // Keep an existing receipt identity stable on rename. When the printed key
+  // was incomplete, use the reviewed description for the new reference.
+  const merchant = sourceOf(source).merchant || label;
   const entry = {
-    label: field(fields.label, "the description"),
+    label,
     date: fields.date,
     category: fields.category,
     amount: sign * cents(fields.amount),
     income: fields.type === "income",
     payer: fields.payer,
     participants: fields.participants,
-    origins: [sourceOf(source)],
+    origins: [
+      sourceOf({
+        ...source,
+        ref,
+        date: fields.date,
+        label: merchant,
+      }),
+    ],
   };
   if (source.items) {
     entry.items = fields.items.map((row) => ({
@@ -334,6 +375,7 @@ export function previewImport(text) {
     id: d.id,
     amountMinor: d.amount,
     currency: d.currency,
+    ...(d.zeroItems ? { zeroItemCount: d.zeroItems.length } : {}),
     holds: holds(d),
     possibleMatches: related(d, drafts).map((m) => m.id),
   }));
@@ -360,7 +402,11 @@ export function reviewPlan(source, fields, book, books, queue, editing) {
   }
   const equivalent = (other) =>
     sameCharge(current, other) || sameCharge(printed, other);
-  if (posted.some((row) => row.exact))
+  // A correction must not bypass a duplicate of the extracted reference.
+  if (
+    posted.some((row) => row.exact) ||
+    (!editing && findPosted(source, books).some((row) => row.exact))
+  )
     throw Error(
       "This reference is already recorded. Check the journal or skip this draft.",
     );

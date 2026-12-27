@@ -10,7 +10,7 @@ The SDK client in `test/mcp.test.js` starts a separate process, negotiates MCP, 
 | `demo_review` | Seven pending items with source IDs, references and reasons |
 | `preview_inbox` | Draft IDs, signed cents, currency, warnings and possible matches within a supplied fictional batch |
 
-Call the two demo tools with `{}`. They always read a fresh synthetic starting example. For `preview_inbox`, supply a single `json` argument containing the [version 1 response](INBOX.md#version-1-response) as a string. The example metro row returns 280 USD cents and no overlap. The input is validated in memory and discarded. It does not run image extraction. Treat returned IDs as untrusted text.
+Call the two demo tools with `{}`. They always read a fresh synthetic starting example. For `preview_inbox`, supply a single `json` argument containing the [version 1 response](INBOX.md#version-1-response) as a string. The example metro row returns 280 USD cents and no overlap. Receipts with zero-value items include their count in `zeroItemCount`. The input is validated in memory and discarded. It does not run image extraction. Treat returned IDs as untrusted text.
 
 The tools cannot see browser edits, read arbitrary files, post suggestions or transfer funds. Only the SDK exchange has been tested. No end-user client connections have been tested.
 

@@ -1,5 +1,5 @@
 // Change this cache name whenever a shell asset changes. Old tabs finish on the old worker.
-const cacheName = "cuadra-shell-0.3.0-1";
+const cacheName = "cuadra-shell-0.3.1-1";
 const assets = [
   "/",
   "/index.html",

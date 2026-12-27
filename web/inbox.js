@@ -14,7 +14,7 @@ import {
 
 const decimal = (n) => (n / 100).toFixed(2);
 const ref = (source) =>
-  [source.ref, source.time].filter(Boolean).join(" · ") || "No reference";
+  [source.ref || "No reference", source.time].filter(Boolean).join(" · ");
 const visible = (rows) => rows.filter((d) => !d.dismissed);
 
 export function createInbox({ books, getBook, onSave, escape, usd }) {
@@ -296,6 +296,7 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
     const form = `
       ${!sample && !editing ? `<label>Record in<select id="target">${targets.map((b, i) => opt(i, (i ? "Group " + i + " · " : "") + b.title, b === book)).join("")}</select></label>` : ""}
       <label>Description<input id="description" value="${escape(source.label)}" maxlength="120"></label>
+      ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
         <label>Date<input type="date" id="transaction-date" value="${source.date ?? ""}"></label>
         <label>Category<select id="category">${categories.map((c) => opt(c, c, editing?.category === c)).join("")}</select></label>
@@ -325,6 +326,8 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
           ${!sample && !editing ? "<small>Confirming keeps the account nickname and reference with the entry.</small>" : ""}
           ${editing?.origins.length === 2 ? `<small>Linked card · ${escape(editing.origins[1].scope)} · ${escape(editing.origins[1].ref || "No reference")}</small>` : ""}
           ${!editing ? `<small class="flags">${holds(source).join(" · ")}</small>` : ""}
+          ${!editing && !source.ref ? '<small class="flags">No reference to check for repeats. Compare with your journal before posting.</small>' : ""}
+          ${source.zeroItems ? `<small>Zero amounts excluded from the split and journal</small>${source.zeroItems.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}` : ""}
           ${source.file || sample ? '<img id="original" alt="Fictional document for comparison">' : source.items && !editing ? `<details><summary>Extracted lines</summary>${source.items.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}</details>` : ""}
           ${notes.length ? `<p><b>Possible overlap</b></p>${notes.map((d) => `<small>${d.items ? "Receipt" : d.status === "pending" ? "Pending · excluded" : d.status} · ${escape(ref(d))} · ${escape(d.amountText)}</small>`).join("")}` : ""}
           ${receipts
@@ -408,6 +411,7 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
     function plan() {
       const fields = {
         label: $("#description").value,
+        ref: $("#source-ref")?.value,
         amount: $("#total").value,
         category: $("#category").value,
         date: $("#transaction-date").value,

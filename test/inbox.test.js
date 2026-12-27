@@ -275,3 +275,80 @@ test("a missing, unavailable, downloadable or interrupted model never starts a s
   await assert.rejects(extract(file, controller.signal, model), /abort/i);
   assert.equal(attempts, 0);
 });
+
+test("printed separators need two decimal digits and matching signed cents", () => {
+  function read(amountText, cents) {
+    const card = structuredClone(example.documents[1]);
+    card.rows = [{ ...card.rows[0], amountText, cents }];
+    return parseImport(JSON.stringify({ version: 1, documents: [card] }))[0];
+  }
+  for (const [printed, n] of [
+    ["$1,120.00", 112000],
+    ["1.120,00 debit", 112000],
+    ["3,25", 325],
+    ["−$3,25", -325],
+    ["1,234,567.89 credit", -123456789],
+  ]) {
+    const row = read(printed, n);
+    assert.equal(row.amount, n);
+    assert.equal(row.amountText, printed);
+  }
+  for (const [printed, n] of [
+    ["1,120", 112000],
+    ["1.120", 112000],
+    ["1,12,000.00", 11200000],
+    ["1.20,00", 12000],
+    ["1,234.00", 1234],
+    ["$1,200.0", 120000],
+    ["3,25 debit", -325],
+    ["0.00", 0],
+  ]) {
+    assert.throws(() => read(printed, n), /Document D, row 1/);
+  }
+});
+
+test("zero receipt items are visible evidence only, with no change to splits or journal format", () => {
+  const copy = structuredClone(example);
+  const rows = copy.documents[0].rows;
+  const zero = {
+    ...rows[0],
+    label: "Included tax",
+    amountText: "$0.00",
+    cents: 0,
+  };
+  rows.splice(1, 0, zero);
+  const encode = () => JSON.stringify(copy);
+  const [draft] = parseImport(encode());
+  assert.equal(draft.zeroItems[0].label, zero.label);
+  assert.equal(previewImport(encode())[0].zeroItemCount, 1);
+  assert.deepEqual(draft.items, receipt.items);
+  const entry = reviewedEntry(draft, fields(draft), dinner());
+  assert.deepEqual(allocation(3, entry), [2600, 1400, 1400]);
+  assert.doesNotMatch(JSON.stringify(entry), /Included tax|zeroItems/);
+  zero.amountText = "0.09";
+  assert.throws(() => parseImport(encode()), /Document C, row 2/);
+  zero.amountText = "0,00";
+  copy.documents[0].rows = [zero, rows.at(-1)];
+  assert.throws(() => parseImport(encode()), /nonzero item/);
+  copy.documents[0].rows = [rows[0], { ...zero, status: "total" }];
+  assert.throws(() => parseImport(encode()), /Document C, row 2/);
+});
+
+test("receipt reference corrections recheck both the original and corrected keys", () => {
+  const book = dinner();
+  const source = { ...receipt, ref: "Q081" };
+  const plan = (d, ref) =>
+    reviewPlan(d, fields(d, { ref }), book, [personalBook(), book], []);
+  const corrected = plan(source, " QO81 ").entry;
+  assert.equal(corrected.origins[0].ref, "QO81");
+  assert.equal(source.ref, "Q081");
+  assert.equal(plan(source, "").entry.origins[0].ref, null);
+  assert.throws(() => plan(source, "a".repeat(49)), /reference/);
+  book.entries.push(corrected);
+  assert.throws(() => plan(source, "QO81"), /already recorded/);
+  assert.throws(
+    () => plan({ ...source, ref: "QO81" }, "Q081"),
+    /already recorded/,
+  );
+  assert.equal(plan(source, "Q082").posted[0].exact, false);
+});

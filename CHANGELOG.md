@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.1
+
+- Keep receipt times and references on the total row in the extraction instructions. Warn when a reference is absent. Allow corrections before posting and check both references for duplicates.
+- Read printed amounts with clear decimal and grouping separators. Show zero-value receipt items as evidence only. A foreign currency still blocks posting. A malformed row now points to its document and position.
+
 ## 0.3.0
 
 - Review receipt and statement drafts in an AI inbox. Try the isolated offline sample, import a structured response or select an image for an already available browser model.
