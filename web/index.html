@@ -13,22 +13,31 @@
   <main>
     <p class="tag">LOCAL DEMO &nbsp; / &nbsp; USD</p>
     <h1></h1>
+    <small id="notice"></small>
     <div id="members"></div>
     <nav></nav>
     <section></section>
-    <footer>
-      Use fictional details only. Changes stay in this tab until you reload.
-      Cuadra never moves money.
-    </footer>
+    <footer>Cuadra never moves money.</footer>
   </main>
   <dialog aria-labelledby="dialog-title">
     <form autocomplete="off">
+      <h2 id="dialog-title"></h2>
       <div id="fields"></div>
-      <p role="alert"></p>
+      <p role="alert" id="error"></p>
       <div class="actions">
         <button type="button" id="cancel">Cancel</button>
         <button type="button" id="skip" hidden>Skip</button>
         <button id="confirm" class="primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="decision" aria-labelledby="decision-title">
+    <form method="dialog">
+      <h2 id="decision-title"></h2>
+      <div id="details"></div>
+      <div class="actions">
+        <button type="button" id="back">Cancel</button>
+        <button class="primary" id="proceed"></button>
       </div>
     </form>
   </dialog>

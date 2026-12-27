@@ -3,6 +3,8 @@ export function cents(input) {
     .trim()
     .replace(/^\$\s*/, "")
     .replace(/^\./, "0.");
+  if (/^[-−]/.test(digits))
+    throw Error("Enter a positive amount and choose Refund for a credit.");
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(digits);
   if (!match) throw Error("Use dollars and cents, for example 12.50.");
   if (Number(match[1]) > 99999999) throw Error("Enter at most $99,999,999.99.");
@@ -13,6 +15,21 @@ export function cents(input) {
 }
 function cleanLabel(value) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
+}
+
+// Manual entries have no receipt reference. A match is a prompt, never a deletion.
+export function possibleRepeat(row, entries, editingIndex) {
+  const label = cleanLabel(row.label).toLowerCase();
+  const members = new Set(row.participants);
+  return entries.some(
+    (other, index) =>
+      index !== editingIndex &&
+      other.amount === row.amount &&
+      other.payer === row.payer &&
+      other.participants.length === members.size &&
+      other.participants.every((id) => members.has(id)) &&
+      cleanLabel(other.label).toLowerCase() === label,
+  );
 }
 
 export function walletLabels(people, labels) {

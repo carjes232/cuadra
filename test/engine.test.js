@@ -4,6 +4,7 @@ import {
   allocation,
   cents,
   group,
+  possibleRepeat,
   settle,
   walletLabels,
 } from "../web/engine.js";
@@ -35,6 +36,59 @@ test("stable remainder by member order, refunds reverse the split", () => {
   const row = { amount: 101, payer: 1, participants: [2, 0] };
   assert.deepEqual(allocation(3, row), [51, 0, 50]);
   assert.deepEqual(allocation(3, { ...row, amount: -101 }), [-51, 0, -50]);
+});
+test("manual repeats compare signed cents, payer, normalized text and the people in the split", () => {
+  const row = {
+    label: "Café ride",
+    amount: 280,
+    payer: 0,
+    participants: [0, 1],
+  };
+  const entries = [row];
+  assert.ok(
+    possibleRepeat(
+      { ...row, label: " CAFE\u0301    Ride ", participants: [1, 0] },
+      entries,
+    ),
+  );
+  assert.ok(!possibleRepeat(row, entries, 0));
+  assert.ok(possibleRepeat(row, [row, { ...row }], 0));
+  for (const changes of [
+    { label: "Dinner" },
+    { amount: 281 },
+    { amount: -280 },
+    { payer: 1 },
+    { participants: [0] },
+    { participants: [0, 2] },
+  ])
+    assert.ok(!possibleRepeat({ ...row, ...changes }, entries));
+  assert.throws(() => allocation(2, { ...row, payer: null }));
+  assert.throws(() => cents("−4.00"), /Refund/);
+});
+test("overlap follows the current queue and ledger in either posting order", () => {
+  const queue = replay();
+  const [, a, b, later] = queue;
+  assert.match(reviewDraft(b, [], queue).reason, /A2 · pending/);
+  for (const [first, second] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const pending = queue.filter((row) => row !== first);
+    const posted = [
+      { ...first, label: "Edited ride", payer: 2, participants: [1, 2] },
+    ];
+    const warning = reviewDraft(second, posted, pending);
+    assert.ok(warning.needsCheck);
+    assert.match(
+      warning.reason,
+      new RegExp("duplicate of " + first.id + " · already posted"),
+    );
+    const alone = reviewDraft(second, [], pending);
+    assert.ok(!alone.needsCheck);
+    assert.doesNotMatch(alone.reason, /duplicate|pending/);
+    assert.ok(!reviewDraft(later, posted, pending).needsCheck);
+  }
+  assert.deepEqual(queue, replay());
 });
 test("shared wallets net after per-person allocation", () => {
   const g = demo();

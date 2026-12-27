@@ -1,4 +1,11 @@
-import { cents, allocation, group, settle, walletLabels } from "./engine.js";
+import {
+  cents,
+  allocation,
+  group,
+  possibleRepeat,
+  settle,
+  walletLabels,
+} from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
 const $ = (s) => document.querySelector(s);
 const escape = (s) =>
@@ -12,29 +19,38 @@ let g = demo(),
   isExample = true,
   tab = 0;
 const dialog = $("dialog"),
+  decision = $("#decision"),
   form = $("form");
 $("#cancel").onclick = () => dialog.close();
+$("#back").onclick = () => decision.close();
+form.addEventListener("input", () => ($("#error").textContent = ""));
+function finish(target) {
+  dialog.close();
+  render();
+  const button =
+    (target && $(target)) || $("#add") || $('nav [aria-pressed="true"]');
+  button.focus({ preventScroll: true });
+  button.scrollIntoView({ block: "nearest" });
+}
 function promptForm(title, body, action, save) {
-  $("#fields").innerHTML =
-    '<h2 id="dialog-title">' + escape(title) + "</h2>" + body;
+  $("#dialog-title").textContent = title;
+  $("#fields").innerHTML = body;
   form.oninput = null;
+  form.onkeydown = null;
   $("#skip").hidden = true;
   $("#skip").onclick = null;
   $("#confirm").textContent = action;
-  $("[role=alert]").textContent = "";
+  $("#error").textContent = "";
   form.onsubmit = (e) => {
     e.preventDefault();
     try {
-      save(new FormData(form));
-      dialog.close();
-      render();
-      if (document.activeElement === document.body)
-        $('nav [aria-pressed="true"]').focus({ preventScroll: true });
+      finish(save(new FormData(form)));
     } catch (err) {
-      $("[role=alert]").textContent = err.message;
+      $("#error").textContent = err.message;
     }
   };
   dialog.showModal();
+  $("#fields").scrollTop = 0;
 }
 $("#new").onclick = () =>
   promptForm(
@@ -76,6 +92,7 @@ function wallets() {
     "Save wallets",
     (d) => {
       g.wallets = walletLabels(g.people, d.getAll("wallet"));
+      return "#members button";
     },
   );
 }
@@ -84,29 +101,50 @@ function source(e) {
     ? `<small>${escape(e.id)} · ${escape(e.time)} · Ref ${escape(e.ref)}</small>`
     : "";
 }
-function remove(e, index, review) {
-  promptForm(
-    review ? "Skip suggestion?" : "Remove expense?",
+function rowTarget(index, length) {
+  if (length) return '[data-edit="' + Math.min(index, length - 1) + '"]';
+}
+function remove(entry, index, review) {
+  const e = review ? reviewDraft(entry, g.entries, pending) : entry;
+  $("#decision-title").textContent = review
+    ? "Skip suggestion?"
+    : "Remove expense?";
+  $("#details").innerHTML =
     escape(e.label) +
-      " · " +
-      usd(e.amount) +
-      source(e) +
-      (review
-        ? "<p>" +
-          escape(e.reason) +
-          "</p>Skipped items only return when you reload the example. That replaces all edits."
-        : ""),
-    review ? "Confirm skip" : "Confirm removal",
-    () => (review ? pending : g.entries).splice(index, 1),
-  );
+    " · " +
+    usd(e.amount) +
+    source(e) +
+    (review
+      ? "<p>" +
+        escape(e.reason) +
+        "</p>Skipped items only return when you reload the example. That replaces all edits."
+      : refundNotice(e));
+  $("#proceed").textContent = review ? "Confirm skip" : "Confirm removal";
+  $("#decision form").onsubmit = (event) => {
+    event.preventDefault();
+    const list = review ? pending : g.entries;
+    list.splice(index, 1);
+    decision.close();
+    finish(rowTarget(index, list.length));
+  };
+  decision.showModal();
+  $("#details").scrollTop = 0;
+}
+function refundNotice(entry) {
+  const refund = entry.id && g.entries.find((row) => row.refundOf === entry.id);
+  return refund
+    ? '<p class="verify">Refund ' +
+        escape(refund.id) +
+        " will stay unchanged. Check it separately.</p>"
+    : "";
 }
 function edit(entry, index, candidate = false) {
   const e = candidate
-    ? reviewDraft(entry, g.entries)
+    ? reviewDraft(entry, g.entries, pending)
     : (entry ?? {
         label: "",
         amount: 0,
-        payer: 0,
+        payer: null,
         participants: g.people.map((_, i) => i),
       });
   promptForm(
@@ -117,46 +155,123 @@ function edit(entry, index, candidate = false) {
         : "Edit expense",
     `
  ${source(e)}
- ${candidate ? "<p>" + escape(e.reason) + "</p>" : ""}
+ ${candidate ? '<p id="reason">' + escape(e.reason) + "</p>" : refundNotice(e)}
+ ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" name="verified" aria-describedby="reason" required> I checked the warning and want to post this item.</label>' : ""}
  <label>Description<input required name="label" value="${escape(e.label)}"></label>
  <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option></select></label>
- <label>Amount in USD<input required inputmode="decimal" name="amount" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
- <label>Paid by or refund received by<select name="payer">${g.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
- <fieldset><legend>Split equally among</legend>${g.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset><p id="preview" aria-live="polite"></p>
- ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" required> I checked the warning and want to post this item.</label>' : ""}`,
+ <label>Amount in USD<input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
+ <small id="amount-error" aria-live="polite"></small>
+ <label><span id="payer-label">Paid by</span><select required name="payer"><option value="">Choose a person</option>${g.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
+ <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
+ <fieldset><legend>Split equally among</legend>${g.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset><p id="preview" aria-live="polite"></p>`,
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
       const row = read(d);
       if (!row.label) throw Error("Add a description.");
+      if (!row.participants.length)
+        throw Error("Pick at least one person to share this amount.");
       allocation(g.people.length, row);
+      if (
+        candidate &&
+        reviewDraft(entry, g.entries, pending).needsCheck &&
+        !d.has("verified")
+      )
+        throw Error("Check the warning before posting.");
+      if (isRepeat(row) && !d.has("separate")) {
+        showRepeat(true);
+        form.elements.separate.focus();
+        throw Error("Confirm this is a separate transaction or cancel.");
+      }
       if (candidate || index === undefined) g.entries.push(row);
       else g.entries[index] = row;
       if (candidate) pending.splice(index, 1);
+      if (index !== undefined)
+        return rowTarget(index, candidate ? pending.length : g.entries.length);
     },
   );
   if (candidate) {
     $("#skip").hidden = false;
-    $("#skip").onclick = () => {
-      dialog.close();
-      remove(entry, index, true);
+    $("#skip").onclick = () => remove(entry, index, true);
+  }
+  // Native validation bubbles can cover the warning or the actions on small screens.
+  for (const box of form.querySelectorAll(".verify input")) {
+    box.oninvalid = (event) => {
+      event.preventDefault();
+      $("#error").textContent = "Review the warning before confirming.";
+      box.closest("label").scrollIntoView({ block: "center" });
+      box.focus({ preventScroll: true });
     };
   }
-  function read(d) {
+  form.elements.amount.oninvalid = (event) => {
+    const input = event.target;
+    if (!input.validity.customError) return;
+    event.preventDefault();
+    input.scrollIntoView({ block: "center" });
+    input.focus({ preventScroll: true });
+  };
+  // Enter in a text field must not post a bill before the user reviews the split.
+  form.onkeydown = (event) => {
+    if (
+      event.key === "Enter" &&
+      !event.isComposing &&
+      event.target.matches("input")
+    )
+      event.preventDefault();
+  };
+  function isRepeat(row) {
+    return !row.id && possibleRepeat(row, g.entries, index);
+  }
+  function showRepeat(show) {
+    $("#repeat").hidden = !show;
+    form.elements.separate.required = show;
+    form.elements.separate.checked = false;
+  }
+  function read(d, value = cents(d.get("amount"))) {
+    if (!d.get("payer")) throw Error("Choose who paid or received the refund.");
     return {
       ...e,
       label: d.get("label").trim(),
-      amount: cents(d.get("amount")) * Number(d.get("sign")),
+      amount: value * Number(d.get("sign")),
       payer: Number(d.get("payer")),
       participants: d.getAll("person").map(Number),
     };
   }
-  form.oninput = () => {
-    if (!form.elements.amount.value.trim()) {
+  form.oninput = (event) => {
+    if (event?.target === form.elements.separate) return;
+    $("#payer-label").textContent =
+      form.elements.sign.value === "1" ? "Paid by" : "Refund received by";
+    showRepeat(false);
+    const input = form.elements.amount;
+    input.setCustomValidity("");
+    input.removeAttribute("aria-invalid");
+    $("#amount-error").textContent = "";
+    if (!input.value) {
       $("#preview").textContent = "Enter an amount to see each share.";
       return;
     }
+    let value;
     try {
-      $("#preview").textContent = split(read(new FormData(form)));
+      value = cents(input.value);
+    } catch (err) {
+      input.setCustomValidity(err.message);
+      input.setAttribute("aria-invalid", "true");
+      $("#amount-error").textContent = err.message;
+      $("#preview").textContent = "";
+      return;
+    }
+    try {
+      const row = read(new FormData(form), value);
+      if (!row.participants.length) {
+        $("#preview").textContent = "Nobody selected.";
+        return;
+      }
+      $("#preview").textContent =
+        g.people[row.payer] +
+        (row.amount < 0 ? " received " : " paid ") +
+        usd(Math.abs(row.amount)) +
+        " · " +
+        split(row);
+      showRepeat(isRepeat(row));
     } catch (err) {
       $("#preview").textContent = err.message;
     }
@@ -172,12 +287,18 @@ function split(e) {
 function render() {
   const { rows, transfers, total } = settle(g);
   $("h1").textContent = g.title;
+  $("#notice").textContent =
+    (isExample ? "Example group. " : "") +
+    "Use fictional details only. Reloading clears all changes.";
   $("#members").innerHTML =
-    escape(
-      g.people
-        .map((n, i) => (g.wallets[i] ? n + " (" + g.wallets[i] + ")" : n))
-        .join(" · "),
-    ) + " <button>Shared wallets</button>";
+    g.people
+      .map(
+        (n, i) =>
+          "<span>" +
+          escape(g.wallets[i] ? n + " (" + g.wallets[i] + ")" : n) +
+          "</span>",
+      )
+      .join(" · ") + " <button>Shared wallets</button>";
   $("#members button").onclick = wallets;
   $("nav").innerHTML = [
     "Expenses",
@@ -228,9 +349,12 @@ function render() {
       : `<div class="actions"><h2>Net total &nbsp; ${usd(total)}</h2><button class="primary" id="add">+ Add expense</button></div>${list.length ? "" : "Add your first expense."}`) +
     list
       .map(
-        (e, i) => `<article><div><b>${escape(e.label)}</b>${source(e)}
- <small>${review ? escape(e.reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
- <strong>${usd(e.amount)}</strong><div><button data-edit="${i}">${review ? "Review" : "Edit"}</button><button data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
+        (
+          e,
+          i,
+        ) => `<article><div id="row-${i}"><b>${escape(e.label)}</b>${source(e)}
+ <small>${review ? escape(reviewDraft(e, g.entries, pending).reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
+ <strong>${usd(e.amount)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
       )
       .join("");
   if (!review) $("#add").onclick = () => edit();

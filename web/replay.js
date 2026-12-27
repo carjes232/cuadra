@@ -27,45 +27,63 @@ export const sources = [
   ],
 ];
 export function replay() {
-  const seen = new Map();
-  return sources.flatMap((rows, s) =>
+  const queue = sources.flatMap((rows, s) =>
     rows.map(([time, label, amount, ref], i) => {
       const id = "AB"[s] + (i + 1);
-      let reason = "New purchase";
-      const duplicate = seen.get(ref);
-      if (duplicate)
-        reason =
-          "Possible duplicate of " +
-          duplicate.id +
-          (duplicate.time === time
-            ? " · same reference and time"
-            : " · same reference");
-      else if (ref === "M2")
-        reason = "Likely second ride · different time and reference";
-      else if (ref === "F1") reason = "Separate fee · decide who shares it";
-      else if (ref === "R1")
-        reason = "Partial refund for A1 · check the original split";
-      else if (ref === "?") reason = "Unclear merchant · verify or skip";
-      if (ref !== "?") seen.set(ref, { id, time });
       return {
         id,
         time,
         label,
         amount,
         ref,
-        reason,
         ...(ref === "R1" ? { refundOf: "A1" } : {}),
-        ...(duplicate || ref === "?" ? { needsCheck: true } : {}),
         payer: 0,
         participants: [0, 1, 2, 3],
       };
     }),
   );
+  return queue.map((item) => checkOverlap(item, [], queue));
+}
+
+function reasonFor(ref) {
+  if (ref === "M2") return "Likely second ride · different time and reference";
+  if (ref === "F1") return "Separate fee · decide who shares it";
+  if (ref === "R1") return "Partial refund for A1 · check the original split";
+  return "New purchase";
+}
+
+// Use the source reference even if someone has corrected the description or split.
+function checkOverlap(item, entries, pending) {
+  if (!item.ref || item.ref === "?")
+    return {
+      ...item,
+      needsCheck: true,
+      reason: "Unclear merchant · verify or skip",
+    };
+  const sameRef = (other) => other.id !== item.id && other.ref === item.ref;
+  const posted = entries.find(sameRef);
+  const match = posted ?? pending.find(sameRef);
+  if (!match)
+    return { ...item, reason: reasonFor(item.ref), needsCheck: false };
+  // While both copies are pending, the first one can be posted normally.
+  const first = pending.find((row) => row.ref === item.ref);
+  const needsCheck = !!posted || first.id !== item.id;
+  return {
+    ...item,
+    needsCheck,
+    reason:
+      (needsCheck ? "Possible duplicate of " : "Also in ") +
+      match.id +
+      (posted ? " · already posted" : " · pending") +
+      (match.time === item.time
+        ? " · same reference and time"
+        : " · same reference"),
+  };
 }
 
 // Copy the split only when opening a draft. Posted entries are never updated implicitly.
-export function reviewDraft(item, entries) {
-  if (!item.refundOf) return { ...item };
+export function reviewDraft(item, entries, pending = []) {
+  if (!item.refundOf) return checkOverlap(item, entries, pending);
   const purchase = entries.find((e) => e.id === item.refundOf && e.amount > 0);
   if (!purchase)
     return {

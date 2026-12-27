@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Choose a payer for each new manual entry and confirm possible repeats. Pressing Enter in the amount field leaves the draft open.
+- Overlap warnings follow posted and pending items in either order. Different ride references stay separate.
+- Keep dialog actions visible on small screens. Cancelling a skip preserves draft edits. Editing or removing a purchase points out its posted refund.
+
 ## 0.1.1
 
 - Review dialogs and posted expenses keep the source row, time and reference. Comparing screenshots stays open across decisions. Custom groups have an empty review screen.

@@ -73,6 +73,7 @@ summary {
 }
 button {
   min-height: 44px;
+  min-width: 44px;
   border: 0;
   background: none;
   padding: 10px;
@@ -98,6 +99,27 @@ dialog button:not(.primary) {
 }
 dialog .actions {
   gap: 6px;
+  margin: 0;
+  border-top: 1px solid #ced8cc;
+  padding: 12px 18px;
+}
+.actions h2 {
+  margin: 0;
+}
+#members button {
+  margin-top: 8px;
+}
+#notice,
+#repeat:not([hidden]) {
+  margin-bottom: 10px;
+}
+#members span {
+  display: inline-block;
+  max-width: 100%;
+}
+summary {
+  min-height: 44px;
+  padding: 10px 0;
 }
 button:hover {
   background: #80af9133;
@@ -144,7 +166,29 @@ dialog {
   border: none;
   border-radius: 14px;
   color: inherit;
-  padding: 24px;
+  padding: 0;
+  max-height: 94vh;
+  max-height: 94dvh;
+}
+dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+#fields,
+#details {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 12px;
+  scroll-padding: 12px;
+}
+#fields > :first-child {
+  margin-top: 0;
+}
+dialog h2,
+dialog .actions,
+#error {
+  flex: none;
 }
 dialog[open] {
   animation: enter 0.16s ease-out;
@@ -159,7 +203,8 @@ dialog::backdrop {
   background: #09281fad;
 }
 dialog h2 {
-  margin-top: 0;
+  margin: 0;
+  padding: 14px 18px 10px;
 }
 label {
   display: block;
@@ -170,12 +215,14 @@ select {
   display: block;
   width: 100%;
   padding: 8px;
+  margin-top: 6px;
   background: white;
   border: 1px solid #899f93;
   border-radius: 5px;
 }
 fieldset {
   border: 1px solid #ced8cc;
+  min-width: 0;
 }
 fieldset label,
 .verify {
@@ -196,8 +243,15 @@ input[type="checkbox"] {
   background: #fff4ce;
   border-radius: 6px;
 }
-[role="alert"] {
+[role="alert"],
+#amount-error {
   color: #a53221;
+}
+#error {
+  margin: 0;
+}
+#error:not(:empty) {
+  padding: 8px 18px;
 }
 img {
   width: min(100%, 420px);
@@ -209,13 +263,41 @@ img {
     width: 100%;
   }
   header {
-    gap: 2px;
+    gap: 8px;
+    padding-block: 10px;
   }
   header strong {
     font-size: 21px;
   }
+  main {
+    margin-top: 20px;
+  }
+  nav {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
   button {
     padding: 9px 7px;
+  }
+  dialog .actions {
+    padding: 10px;
+  }
+  .primary {
+    padding: 10px;
+  }
+  section .actions {
+    gap: 8px;
+  }
+  .actions h2 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 350px) {
+  header strong {
+    font-size: 18px;
+  }
+  header button {
+    padding-inline: 3px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

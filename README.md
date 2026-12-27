@@ -10,6 +10,8 @@ Install Node.js 22.12 or newer. Open a terminal in this folder and run `npm star
 
 **Use fictional details only.** One group lives in the tab. Reloading restores the example. Choose **New group** to replace it with any group of two or more. Add an expense, select who paid and check who shares it. Edit the amount, payer or participants at any time. Assign matching names under **Shared wallets** to combine balances. Capitalization and extra spaces are ignored. **Settle up** suggests payments. It cannot send money.
 
+Each new manual expense or refund asks who paid or received it. Cuadra flags a possible repeat when the description, amount, type, payer and people sharing the cost match another posted entry. It ignores differences in capitalization and spacing. If you really made the purchase twice, check the box to keep both. Changing the draft clears that confirmation.
+
 ## Replay the example
 
 Start with **Load example** and open **Review → Compare screenshots**. The two synthetic statement images and the scripted suggestions come from the same fixture. Run `node fixtures.js` to regenerate the images. This is offline replay. There is no upload, OCR, live AI or measured extraction accuracy.
@@ -26,7 +28,9 @@ The posted lunch and museum total $104.45. Try this review, keeping the default 
 | B4 | Post −$4.00 | Partial bakery refund to the original payer |
 | B5 | Skip | Unclear merchant and missing reference |
 
-Each decision requires confirmation. Cancel leaves the item pending. When you review B4, the draft uses the current payer and split from A1. Later edits to A1 leave a posted refund unchanged. If A1 is missing, verify the refund manually. Posting a possible duplicate, unclear item or unlinked refund requires an extra check. Check that the net total is **$118.90**. Skipped items return only on reset. Custom groups start with an empty queue.
+Each decision requires confirmation. Cancel leaves the item pending. Post B1 first and A2 will flag the overlap with B1. Skipping one copy clears the overlap warning on the other. B2 has a different reference and stays separate.
+
+When you review B4, the draft uses the current payer and split from A1. Later edits to A1 leave a posted refund unchanged. If A1 is missing, verify the refund manually. Posting a possible duplicate, unclear item or unlinked refund requires an extra check. The walkthrough above should give **$118.90**. Skipped items return only on reset. Custom groups start with an empty queue.
 
 ## The math
 
