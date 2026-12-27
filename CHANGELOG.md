@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.0
+
+- Start with a personal journal. Enter income, expenses and refunds by month. Connect your share of a group without counting the same payment twice.
+- Keep multiple groups, opt into browser storage and delete the saved copy at any time. The example stays separate. Undo skipped suggestions in Review.
+- Install the app where supported and reopen it offline after setup. Read a fictional screenshot alongside a manual draft. Shared images require browser support. No automatic extraction, notification access or payments.
+
 ## 0.1.2
 
 - Choose a payer for each new manual entry and confirm possible repeats. Pressing Enter in the amount field leaves the draft open.

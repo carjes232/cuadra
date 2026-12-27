@@ -38,7 +38,7 @@ try {
     assert.ok((await dialog.innerText()).includes(expected), expected);
   const reset = async () => {
     await click("Load example");
-    await click("Replace group");
+    await click("Open example");
     await click("Review (7)");
   };
   const fits = async () =>
@@ -82,7 +82,7 @@ try {
       "Visible keyboard focus on " + text,
     );
   };
-  await click("Review (7)");
+  await reset();
   await page.locator("summary").click();
   assert.equal(await page.locator("img").count(), 2);
   await page

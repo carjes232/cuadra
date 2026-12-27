@@ -25,6 +25,8 @@ export function possibleRepeat(row, entries, editingIndex) {
     (other, index) =>
       index !== editingIndex &&
       other.amount === row.amount &&
+      !!other.income === !!row.income &&
+      (!other.date || !row.date || other.date === row.date) &&
       other.payer === row.payer &&
       other.participants.length === members.size &&
       other.participants.every((id) => members.has(id)) &&

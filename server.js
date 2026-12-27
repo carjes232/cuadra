@@ -8,6 +8,13 @@ const files = new Map(
     "style.css",
     "engine.js",
     "replay.js",
+    "journal.js",
+    "storage.js",
+    "offline.js",
+    "sw.js",
+    "app.webmanifest",
+    "icon-192.png",
+    "icon-512.png",
     "A.svg",
     "B.svg",
   ].map((name) => [
@@ -16,7 +23,7 @@ const files = new Map(
   ]),
 );
 export const server = createServer((req, res) => {
-  const host = "127.0.0.1:" + server.address().port;
+  const host = "127.0.0.1:" + req.socket.localPort;
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.headers.host !== host)
     return res
@@ -34,9 +41,15 @@ export const server = createServer((req, res) => {
         js: "text/javascript",
         css: "text/css",
         svg: "image/svg+xml",
-      }[path.split(".").pop()] + "; charset=utf-8",
+        png: "image/png",
+        webmanifest: "application/manifest+json",
+      }[path.split(".").pop()] +
+      (path.endsWith(".png") ? "" : "; charset=utf-8"),
     "Content-Security-Policy":
-      "default-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+      "default-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src " +
+      (path === "/sw.js" ? "'self'" : "'none'") +
+      "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+    "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
   });
   res.end(req.method === "HEAD" ? undefined : files.get(path));

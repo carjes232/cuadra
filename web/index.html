@@ -4,20 +4,46 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   />
-  <title>Cuadra · Shared expenses</title>
+  <title>Cuadra · Personal and shared expenses</title>
+  <meta name="theme-color" content="#153c31" />
+  <link rel="manifest" href="/app.webmanifest" />
+  <link rel="icon" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="/style.css" />
   <header>
     <strong>◩ Cuadra</strong><button id="reset">Load example</button
     ><button id="new">New group</button>
   </header>
   <main>
+    <div class="toolbar">
+      <select id="ledger" aria-label="Open journal"></select>
+      <button id="storage">Save on device</button>
+    </div>
+    <p id="storage-error" role="status"></p>
+    <p id="share-error" role="status"></p>
+    <input
+      id="picker"
+      type="file"
+      hidden
+      accept="image/png,image/jpeg,image/webp"
+      aria-label="Choose a fictional screenshot"
+    />
     <p class="tag">LOCAL DEMO &nbsp; / &nbsp; USD</p>
     <h1></h1>
     <small id="notice"></small>
     <div id="members"></div>
     <nav></nav>
     <section></section>
-    <footer>Cuadra never moves money.</footer>
+    <footer>
+      <span id="offline">Checking offline availability…</span> · Cuadra never
+      moves money.
+      <button id="install">How to install</button>
+      <p id="install-help" hidden>
+        Use the browser’s Install option or Share → Add to Home Screen where
+        supported. Wait for “Ready offline” before disconnecting. Saving your
+        journal is a separate choice.
+      </p>
+    </footer>
   </main>
   <dialog aria-labelledby="dialog-title">
     <form autocomplete="off">

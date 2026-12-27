@@ -15,6 +15,32 @@ test("loopback serves only static demo files by GET and HEAD", async (t) => {
     /connect-src 'none'/,
   );
   assert.match(await page.text(), /<title>Cuadra/);
+  const manifest = await fetch(origin + "/app.webmanifest");
+  assert.equal(
+    manifest.headers.get("content-type"),
+    "application/manifest+json; charset=utf-8",
+  );
+  const app = await manifest.json();
+  assert.equal(app.start_url, "/");
+  assert.equal(app.display, "standalone");
+  assert.equal(app.share_target.action, "/share");
+  for (const icon of app.icons) {
+    const response = await fetch(origin + icon.src);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    const png = Buffer.from(await response.arrayBuffer());
+    assert.equal(
+      icon.sizes,
+      [png.readUInt32BE(16), png.readUInt32BE(20)].join("x"),
+    );
+  }
+  assert.match(
+    (await fetch(origin + "/sw.js")).headers.get("content-security-policy"),
+    /connect-src 'self'/,
+  );
+  assert.equal(
+    (await fetch(origin + "/share", { method: "POST" })).status,
+    405,
+  );
   const head = await fetch(origin + "/app.js", { method: "HEAD" });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), "");

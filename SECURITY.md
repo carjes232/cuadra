@@ -8,6 +8,14 @@ On GitHub, open the repository’s **Security** tab and choose **Report a vulner
 
 ## Local access
 
-The static server binds to IPv4 loopback and serves an allowlist. It has no login. Other local processes can request those assets. Do not forward the port. Group edits live in page memory. Browser extensions, autofill, history or device monitoring may still retain information. There is no application analytics, upload or persistence.
+The static server binds to IPv4 loopback and serves an allowlist. It has no login. Other local processes can request those assets. Do not forward the port. Browser extensions, autofill, history or device monitoring may still retain information. There is no application analytics or remote data service.
+
+## Browser data
+
+The service worker caches only the static application shell and example fixtures. It has same-origin network access to install that shell. The page blocks network connections through its content security policy. Service workers and storage are scoped to the browser origin. Keep this origin dedicated to the demo. Never run unrelated software on it while saved data is present.
+
+Edits stay in memory by default. If enabled, saving uses one unencrypted local storage key, `cuadra.journal`. It includes the personal journal, budgets, groups, wallet labels and transactions. Anyone with access to this browser profile or code running at this origin may read them. Use **Saved locally → Delete saved copy**, close all tabs and clear the site’s browser data to remove local state and offline caches. Browser eviction, data clearing or a device change can lose the journal. Multiple tabs can conflict. This preview is unsuitable for sensitive financial data.
+
+File selection uses a temporary browser object URL and discards it when the draft closes. Where supported, an OS share submits a file to the local share target. The service worker handles this in memory and allows one pickup using a random URL fragment. An interrupted worker can lose that draft. The static server rejects POST requests. A hosting server could receive the request if the worker is absent. Never forward this demo, rely on this path for private images or send receipt details in a URL. The app does not put selected images into the journal or service worker cache.
 
 Local MCP uses the launching user's OS permissions with no separate authentication. Run reviewed code only. Tool output and prompts may be sent to the chosen AI provider under its policies. Review the requested access and consent before enabling a connector. Remove the configuration and restart to disconnect. Treat statement text and model suggestions as untrusted. Verify every item manually, including payer, amount, sign and split. There is no automatic posting or payment mechanism.

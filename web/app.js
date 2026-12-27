@@ -7,6 +7,15 @@ import {
   walletLabels,
 } from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
+import {
+  categories,
+  localDate,
+  monthly,
+  storageKey,
+  validDate,
+} from "./journal.js";
+import { journalStore } from "./storage.js";
+import { setupOffline, receiptDraft } from "./offline.js";
 const $ = (s) => document.querySelector(s);
 const escape = (s) =>
   String(s)
@@ -14,9 +23,14 @@ const escape = (s) =>
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
 const usd = (v) => (v < 0 ? "−" : "") + "$" + (Math.abs(v) / 100).toFixed(2);
-let g = demo(),
+const store = journalStore(() => localStorage);
+const books = store.books;
+const personal = books[0];
+const sample = demo();
+let g = personal,
+  month = localDate().slice(0, 7),
   pending = replay(),
-  isExample = true,
+  skipped = [],
   tab = 0;
 const dialog = $("dialog"),
   decision = $("#decision"),
@@ -26,9 +40,13 @@ $("#back").onclick = () => decision.close();
 form.addEventListener("input", () => ($("#error").textContent = ""));
 function finish(target) {
   dialog.close();
+  if (store.enabled && g !== sample && target !== "#storage") store.save();
   render();
   const button =
-    (target && $(target)) || $("#add") || $('nav [aria-pressed="true"]');
+    (target && $(target)) ||
+    $("#add") ||
+    $('nav [aria-pressed="true"]') ||
+    $("#ledger");
   button.focus({ preventScroll: true });
   button.scrollIntoView({ block: "nearest" });
 }
@@ -38,8 +56,10 @@ function promptForm(title, body, action, save) {
   form.oninput = null;
   form.onkeydown = null;
   $("#skip").hidden = true;
+  $("#skip").textContent = "Skip";
   $("#skip").onclick = null;
   $("#confirm").textContent = action;
+  $("#confirm").disabled = false;
   $("#error").textContent = "";
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -52,33 +72,113 @@ function promptForm(title, body, action, save) {
   dialog.showModal();
   $("#fields").scrollTop = 0;
 }
+function changeBook(book) {
+  g = book;
+  tab = 0;
+  render();
+  $("#ledger").focus();
+}
+$("#ledger").onchange = (event) =>
+  changeBook(books[Number(event.target.value)] ?? sample);
+window.addEventListener("storage", (event) => {
+  if (event.key !== storageKey && event.key !== null) return;
+  store.changedElsewhere();
+  showStorage();
+  $("#notice").textContent =
+    "Changes in this tab are no longer saving. Use fictional details only.";
+});
+function showStorage() {
+  $("#storage").textContent = store.enabled
+    ? "Saved locally"
+    : store.hasCopy
+      ? "Manage save"
+      : "Save on device";
+  $("#storage-error").textContent = store.message;
+}
+$("#storage").onclick = () => {
+  const removeCopy = store.hasCopy;
+  promptForm(
+    removeCopy ? "Delete saved copy?" : "Save on this device?",
+    removeCopy
+      ? "Delete Cuadra’s saved journal and stop saving? The open journal stays in this tab until you reload."
+      : "Save your journal and all future edits here. The data is unencrypted and anyone using this browser profile can read it. The example, screenshots and unfinished drafts stay out of storage. Use fictional data only.",
+    removeCopy ? "Delete saved copy" : "Enable saving",
+    () => {
+      if (removeCopy) {
+        try {
+          store.clear();
+        } catch {
+          throw Error("This browser could not delete the saved copy.");
+        }
+      } else store.save();
+      return "#storage";
+    },
+  );
+};
 $("#new").onclick = () =>
   promptForm(
     "New group",
-    '<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>This replaces the current group and review queue.',
+    '<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>Include yourself to track your share. You can choose your name in the group.',
     "Create group",
     (d) => {
-      g = group(
+      const next = group(
         d.get("title"),
         d.get("people").replace(/,\s*$/, "").split(","),
       );
-      pending = [];
-      isExample = false;
+      next.me = null;
+      books.push(next);
+      g = next;
       tab = 0;
     },
   );
 $("#reset").onclick = () =>
   promptForm(
     "Load example",
-    "Replace this group and all edits with the original example?",
-    "Replace group",
+    "Open the scripted example from the start? Only the example resets. Your journal and groups stay separate.",
+    "Open example",
     () => {
-      g = demo();
+      Object.assign(sample, demo());
+      g = sample;
       pending = replay();
-      isExample = true;
+      skipped = [];
       tab = 0;
     },
   );
+function linkMember() {
+  promptForm(
+    "My share",
+    '<label>Which person are you?<select name="me"><option value="">Keep separate</option>' +
+      g.people
+        .map(
+          (n, i) =>
+            `<option value="${i}" ${g.me === i ? "selected" : ""}>${escape(n)}</option>`,
+        )
+        .join("") +
+      "</select></label>Include this person’s share and payments in My spending. Shared wallets only affect settlement.",
+    "Save choice",
+    (data) => {
+      g.me = data.get("me") === "" ? null : Number(data.get("me"));
+      return "#link";
+    },
+  );
+  $("#skip").hidden = false;
+  $("#skip").textContent = "Delete group";
+  $("#skip").onclick = () => {
+    dialog.close();
+    promptForm(
+      "Delete group?",
+      "Delete " +
+        escape(g.title) +
+        " and all its expenses? This removes its shares from your journal.",
+      "Delete group",
+      () => {
+        books.splice(books.indexOf(g), 1);
+        g = personal;
+        tab = 0;
+      },
+    );
+  };
+}
 function wallets() {
   promptForm(
     "Shared wallets",
@@ -115,14 +215,13 @@ function remove(entry, index, review) {
     usd(e.amount) +
     source(e) +
     (review
-      ? "<p>" +
-        escape(e.reason) +
-        "</p>Skipped items only return when you reload the example. That replaces all edits."
+      ? "<p>" + escape(e.reason) + "</p>You can undo this skip in Review."
       : refundNotice(e));
   $("#proceed").textContent = review ? "Confirm skip" : "Confirm removal";
   $("#decision form").onsubmit = (event) => {
     event.preventDefault();
     const list = review ? pending : g.entries;
+    if (review) skipped.push(entry.id);
     list.splice(index, 1);
     decision.close();
     finish(rowTarget(index, list.length));
@@ -138,7 +237,16 @@ function refundNotice(entry) {
         " will stay unchanged. Check it separately.</p>"
     : "";
 }
-function edit(entry, index, candidate = false) {
+function sharingFields(book, e) {
+  if (book === personal) return "";
+  return `
+ <label><span id="payer-label">Paid by</span><select required name="payer"><option value="">Choose a person</option>${book.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
+ <fieldset><legend>Split equally among</legend>${book.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset>`;
+}
+function edit(entry, index, candidate = false, image = null) {
+  let target = g;
+  const linked = books.slice(1).filter((book) => book.me !== null);
+  const solo = g === personal;
   const e = candidate
     ? reviewDraft(entry, g.entries, pending)
     : (entry ?? {
@@ -148,29 +256,36 @@ function edit(entry, index, candidate = false) {
         participants: g.people.map((_, i) => i),
       });
   promptForm(
-    candidate
-      ? "Review " + e.id
-      : index === undefined
-        ? "Add expense"
-        : "Edit expense",
+    image
+      ? "Enter from screenshot"
+      : candidate
+        ? "Review " + e.id
+        : index === undefined
+          ? solo
+            ? "Add transaction"
+            : "Add expense"
+          : "Edit expense",
     `
+ ${image ? '<div id="receipt"></div>' : ""}
  ${source(e)}
  ${candidate ? '<p id="reason">' + escape(e.reason) + "</p>" : refundNotice(e)}
  ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" name="verified" aria-describedby="reason" required> I checked the warning and want to post this item.</label>' : ""}
  <label>Description<input required name="label" value="${escape(e.label)}"></label>
- <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option></select></label>
+ <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option>${solo ? '<option value="income" ' + (e.income ? "selected" : "") + ">Income</option>" : ""}</select></label>
  <label>Amount in USD<input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
- <label><span id="payer-label">Paid by</span><select required name="payer"><option value="">Choose a person</option>${g.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
+ ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
+ <div id="sharing">${sharingFields(g, e)}</div>
  <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
- <fieldset><legend>Split equally among</legend>${g.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset><p id="preview" aria-live="polite"></p>`,
+ ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
+ <p id="preview" aria-live="polite"></p>`,
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
       const row = read(d);
       if (!row.label) throw Error("Add a description.");
       if (!row.participants.length)
         throw Error("Pick at least one person to share this amount.");
-      allocation(g.people.length, row);
+      allocation(target.people.length, row);
       if (
         candidate &&
         reviewDraft(entry, g.entries, pending).needsCheck &&
@@ -182,13 +297,17 @@ function edit(entry, index, candidate = false) {
         form.elements.separate.focus();
         throw Error("Confirm this is a separate transaction or cancel.");
       }
-      if (candidate || index === undefined) g.entries.push(row);
+      if (target !== g || candidate || index === undefined)
+        target.entries.push(row);
       else g.entries[index] = row;
+      if (target !== g && index !== undefined) g.entries.splice(index, 1);
+      if (solo) month = row.date.slice(0, 7);
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
         return rowTarget(index, candidate ? pending.length : g.entries.length);
     },
   );
+  if (image) receiptDraft(dialog, image);
   if (candidate) {
     $("#skip").hidden = false;
     $("#skip").onclick = () => remove(entry, index, true);
@@ -219,7 +338,10 @@ function edit(entry, index, candidate = false) {
       event.preventDefault();
   };
   function isRepeat(row) {
-    return !row.id && possibleRepeat(row, g.entries, index);
+    return (
+      !row.id &&
+      possibleRepeat(row, target.entries, target === g ? index : undefined)
+    );
   }
   function showRepeat(show) {
     $("#repeat").hidden = !show;
@@ -227,19 +349,40 @@ function edit(entry, index, candidate = false) {
     form.elements.separate.checked = false;
   }
   function read(d, value = cents(d.get("amount"))) {
-    if (!d.get("payer")) throw Error("Choose who paid or received the refund.");
+    if (target !== personal && !d.get("payer"))
+      throw Error("Choose who paid or received the refund.");
+    if (g !== sample && !validDate(d.get("date")))
+      throw Error("Choose a valid date.");
+    const income = d.get("sign") === "income";
     return {
       ...e,
+      ...(g === sample
+        ? {}
+        : { date: d.get("date"), category: d.get("category"), income }),
       label: d.get("label").trim(),
-      amount: value * Number(d.get("sign")),
-      payer: Number(d.get("payer")),
-      participants: d.getAll("person").map(Number),
+      amount: income ? value : value * Number(d.get("sign")),
+      payer: target === personal ? 0 : Number(d.get("payer")),
+      participants: target === personal ? [0] : d.getAll("person").map(Number),
     };
   }
   form.oninput = (event) => {
     if (event?.target === form.elements.separate) return;
-    $("#payer-label").textContent =
-      form.elements.sign.value === "1" ? "Paid by" : "Refund received by";
+    if ($("#dest")) {
+      const income = form.elements.sign.value === "income";
+      $("#dest").hidden = income;
+      if (income) form.elements.destination.value = "0";
+      const chosen = books[Number(form.elements.destination.value)];
+      if (chosen !== target) {
+        target = chosen;
+        $("#sharing").innerHTML = sharingFields(target, {
+          payer: target.me,
+          participants: target.people.map((_, i) => i),
+        });
+      }
+    }
+    if ($("#payer-label"))
+      $("#payer-label").textContent =
+        form.elements.sign.value === "1" ? "Paid by" : "Refund received by";
     showRepeat(false);
     const input = form.elements.amount;
     input.setCustomValidity("");
@@ -266,11 +409,17 @@ function edit(entry, index, candidate = false) {
         return;
       }
       $("#preview").textContent =
-        g.people[row.payer] +
-        (row.amount < 0 ? " received " : " paid ") +
-        usd(Math.abs(row.amount)) +
-        " · " +
-        split(row);
+        target === personal
+          ? (row.income ? "Income " : row.amount < 0 ? "Refund " : "Expense ") +
+            usd(Math.abs(row.amount))
+          : (target !== g
+              ? "This entry will move to " + target.title + ". "
+              : "") +
+            target.people[row.payer] +
+            (row.amount < 0 ? " received " : " paid ") +
+            usd(Math.abs(row.amount)) +
+            " · " +
+            split(row, target);
       showRepeat(isRepeat(row));
     } catch (err) {
       $("#preview").textContent = err.message;
@@ -278,18 +427,156 @@ function edit(entry, index, candidate = false) {
   };
   form.oninput();
 }
-function split(e) {
-  const shares = allocation(g.people.length, e);
+function split(e, book = g) {
+  const shares = allocation(book.people.length, e);
   return e.participants
-    .map((i) => g.people[i] + " " + usd(shares[i]))
+    .map((i) => book.people[i] + " " + usd(shares[i]))
     .join(" · ");
 }
+function addButtons() {
+  return (
+    '<div class="entry-buttons"><button id="photo">Use screenshot</button><button class="primary" id="add">' +
+    (g === personal ? "+ Add transaction" : "+ Add expense") +
+    "</button></div>"
+  );
+}
+function photoControls() {
+  if ($("#add")) $("#add").onclick = () => edit();
+  $("#photo").onclick = () => $("#picker").click();
+}
+function openReceipt(file) {
+  if (dialog.open || decision.open || !file) return;
+  $("#share-error").textContent = "";
+  edit(undefined, undefined, false, file);
+}
+$("#picker").onchange = (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  openReceipt(file);
+};
+function editBudget() {
+  const current = personal.budgets[month];
+  promptForm(
+    "Monthly budget",
+    `
+    <label>Spending limit for ${month} in USD<input name="limit" inputmode="decimal" placeholder="0.00" value="${current ? (current / 100).toFixed(2) : ""}"></label>
+    This uses your own share after refunds. Leave blank to remove the limit for this month.`,
+    "Save budget",
+    (data) => {
+      const value = data.get("limit").trim();
+      if (value) personal.budgets[month] = cents(value);
+      else delete personal.budgets[month];
+      return "#budget";
+    },
+  );
+}
+function personalView(panel) {
+  const { spent, income, paid, activity, categories } = monthly(books, month);
+  const limit = personal.budgets[month];
+  const totals = [...categories].sort((a, b) => b[1] - a[1]);
+  panel.innerHTML = `
+   ${addButtons()}
+   <div class="overview">
+    <div class="period"><b>My share of expenses</b><input aria-label="Month" id="month" type="month" value="${month}"></div>
+    <strong id="spent">${usd(spent)}</strong>
+    <div class="budget">${
+      limit
+        ? `<span>${usd(Math.abs(limit - spent))} ${spent > limit ? "over" : "left"} · ${usd(limit)} budget</span>
+    <progress aria-label="Budget used" max="${limit}" value="${Math.max(0, Math.min(spent, limit))}"></progress>`
+        : ""
+    }
+    <button id="budget">${limit ? "Edit budget" : "Set monthly budget"}</button></div>
+    <div class="numbers"><div>Paid by me <b id="paid">${usd(paid)}</b></div><div>Income <b id="income">${usd(income)}</b></div></div>
+   </div>
+   <small>Spending includes your share of linked groups. Paid by me includes money you covered for others. Refunds reduce both where applicable.</small>
+   ${totals.length ? '<h2>By category</h2><div class="categories">' + totals.map(([c, v]) => "<span>" + escape(c) + " <b>" + usd(v) + "</b></span>").join("") + "</div>" : ""}
+   <h2>Activity</h2>
+   ${
+     activity.length
+       ? activity
+           .map(
+             ({ entry: e, book, share, paid, index }, i) => `
+    <article><div><b>${escape(e.label)}</b>
+      <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
+      ${book !== personal ? "<small>" + escape(book.title) + " · My share " + usd(share) + " · I paid " + usd(paid) + "</small>" : ""}
+    </div><strong>${e.income ? "+" : ""}${usd(share)}</strong><div>
+    ${
+      book === personal
+        ? `<button data-edit="${index}">Edit</button><button data-remove="${index}">Remove</button>`
+        : `<button data-view="${i}">View group</button>`
+    }
+    </div></article>`,
+           )
+           .join("")
+       : "<p>No entries this month. Start with a personal expense or income. For a shared cost, create a group and choose who you are.</p>"
+   }`;
+  $("#month").onchange = (event) => {
+    const value = event.target.value;
+    if (validDate(value + "-01")) month = value;
+    personalView(panel);
+    $("#month").focus();
+  };
+  $("#budget").onclick = editBudget;
+  photoControls();
+  panel
+    .querySelectorAll("[data-view]")
+    .forEach(
+      (b) => (b.onclick = () => changeBook(activity[b.dataset.view].book)),
+    );
+  panel
+    .querySelectorAll("[data-edit]")
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          edit(g.entries[b.dataset.edit], Number(b.dataset.edit))),
+    );
+  panel
+    .querySelectorAll("[data-remove]")
+    .forEach(
+      (b) =>
+        (b.onclick = () =>
+          remove(g.entries[b.dataset.remove], Number(b.dataset.remove), false)),
+    );
+}
+function undoSkip() {
+  const id = skipped.pop();
+  const remaining = new Set([...pending.map((item) => item.id), id]);
+  pending = replay().filter((item) => remaining.has(item.id));
+  finish(
+    rowTarget(
+      pending.findIndex((item) => item.id === id),
+      pending.length,
+    ),
+  );
+}
 function render() {
-  const { rows, transfers, total } = settle(g);
+  const isExample = g === sample;
+  const solo = g === personal;
+  showStorage();
+  $("#ledger").innerHTML = [...books, sample]
+    .map(
+      (book, i) =>
+        `<option value="${i}" ${g === book ? "selected" : ""}>${book === sample ? "Example" : (i ? "Group " + i + " · " : "") + escape(book.title)}</option>`,
+    )
+    .join("");
   $("h1").textContent = g.title;
   $("#notice").textContent =
-    (isExample ? "Example group. " : "") +
-    "Use fictional details only. Reloading clears all changes.";
+    (isExample
+      ? "Example only. Excluded from your journal and saved data."
+      : store.enabled
+        ? "Saved in this browser."
+        : "Temporary. Reloading clears unsaved changes.") +
+    " Use fictional details only.";
+  const panel = $("section");
+  $("nav").hidden = solo;
+  $("#members").hidden = solo;
+  if (solo) {
+    $("nav").replaceChildren();
+    $("#members").replaceChildren();
+    personalView(panel);
+    return;
+  }
+  const { rows, transfers, total } = settle(g);
   $("#members").innerHTML =
     g.people
       .map(
@@ -300,9 +587,17 @@ function render() {
       )
       .join(" · ") + " <button>Shared wallets</button>";
   $("#members button").onclick = wallets;
+  if (!isExample) {
+    const button = document.createElement("button");
+    button.id = "link";
+    button.textContent =
+      g.me === null ? "Include my share" : "My share · " + g.people[g.me];
+    button.onclick = linkMember;
+    $("#members").append(" ", button);
+  }
   $("nav").innerHTML = [
     "Expenses",
-    "Review (" + pending.length + ")",
+    "Review (" + (isExample ? pending.length : 0) + ")",
     "Settle up",
   ]
     .map((n, i) => `<button aria-pressed="${i === tab}">${n}</button>`)
@@ -315,7 +610,6 @@ function render() {
         $('nav [aria-pressed="true"]').focus({ preventScroll: true });
       }),
   );
-  const panel = $("section");
   if (tab === 2) {
     panel.innerHTML =
       "<h2>Suggested payments</h2>" +
@@ -339,25 +633,28 @@ function render() {
   const expanded = panel.querySelector("details")?.open;
   if (review && !isExample) {
     panel.innerHTML =
-      "<h2>Nothing waiting for review</h2><p>Add items under Expenses. Load example replaces your group with the screenshot demo.</p>";
+      '<h2>Nothing waiting for review</h2><p>Read a fictional screenshot beside a new draft and enter the details yourself. The scripted example stays separate.</p><button id="photo">Use screenshot</button>';
+    photoControls();
     return;
   }
   panel.innerHTML =
     (review
-      ? `<h2>Offline replay</h2><p>Two overlapping synthetic screenshots. These suggestions are scripted. No live extraction. Check each split before posting.</p>
+      ? `<div class="actions"><h2>Offline replay</h2>${skipped.length ? '<button id="undo">Undo skip · ' + skipped.at(-1) + "</button>" : ""}</div><p>Two overlapping synthetic screenshots. These suggestions are scripted. No live extraction. Check each split before posting.</p>
  <details ${expanded ? "open" : ""}><summary>Compare screenshots</summary><img src="/A.svg" alt="View A with bakery and morning metro"><img src="/B.svg" alt="View B repeats morning metro and includes four later items"></details>${pending.length ? "" : "<p>Nothing waiting for review.</p>"}`
-      : `<div class="actions"><h2>Net total &nbsp; ${usd(total)}</h2><button class="primary" id="add">+ Add expense</button></div>${list.length ? "" : "Add your first expense."}`) +
+      : `<div class="actions"><h2>Net total &nbsp; ${usd(total)}</h2>${addButtons()}</div>${list.length ? "" : "Add your first expense."}`) +
     list
       .map(
         (
           e,
           i,
         ) => `<article><div id="row-${i}"><b>${escape(e.label)}</b>${source(e)}
+ ${e.date ? "<small>" + e.date + " · " + escape(e.category) + "</small>" : ""}
  <small>${review ? escape(reviewDraft(e, g.entries, pending).reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
  <strong>${usd(e.amount)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
       )
       .join("");
-  if (!review) $("#add").onclick = () => edit();
+  if (!review) photoControls();
+  if ($("#undo")) $("#undo").onclick = undoSkip;
   panel
     .querySelectorAll("[data-edit]")
     .forEach((b, i) => (b.onclick = () => edit(list[i], i, review)));
@@ -366,3 +663,4 @@ function render() {
     .forEach((b, i) => (b.onclick = () => remove(list[i], i, review)));
 }
 render();
+setupOffline(openReceipt, () => edit());
