@@ -1,11 +1,10 @@
 import { allocation, group, settle } from "./engine.js";
 import { categories, personalBook } from "./journal.js";
-import { canRead, extract, promptText } from "./capture.js";
+import { startUpload, uploadPanel, uploadActions } from "./upload.js";
 import { example } from "./inbox-example.js";
 import {
   findPosted,
   holds,
-  maxInput,
   parseImport,
   related,
   resolveReview,
@@ -17,22 +16,29 @@ const ref = (source) =>
   [source.ref || "No reference", source.time].filter(Boolean).join(" · ");
 const visible = (rows) => rows.filter((d) => !d.dismissed);
 
-export function createInbox({ books, getBook, onSave, escape, usd }) {
+export function createInbox({
+  books,
+  getBook,
+  onSave,
+  openManual,
+  escape,
+  usd,
+}) {
   const dialog = document.querySelector("#inbox");
   const open = document.querySelector("#open-inbox");
   const $ = (selector) => dialog.querySelector(selector);
   const all = (selector) => [...dialog.querySelectorAll(selector)];
   const personal = { queue: [], books };
   let batch = personal,
-    cancel,
+    disposeUpload,
     previewURL;
   function badge() {
     const count = visible(personal.queue).length;
     open.textContent = count ? "AI inbox (" + count + ")" : "AI inbox";
   }
   function cleanup() {
-    cancel?.abort();
-    cancel = null;
+    disposeUpload?.();
+    disposeUpload = null;
     if (previewURL) URL.revokeObjectURL(previewURL);
     previewURL = null;
   }
@@ -104,7 +110,7 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
        <div class="inbox-choices">
        <button id="start-import" class="primary">Add documents</button>
        <button id="practice">Try a sample</button></div>
-       <small>Read an image on supported devices or paste an assistant’s response. The sample replays three fictional images offline.</small>
+       <small>Choose a receipt photo or import an assistant’s response. The sample replays three fictional images offline.</small>
        ${queue.length ? '<button id="empty-inbox">Clear all drafts</button>' : ""}`
       }
     `,
@@ -150,112 +156,32 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
       };
   }
 
-  function add() {
-    view(
-      "Add documents",
-      `
-      <small>Use fictional data only. Use the same nickname for overlapping images of one account. Never enter a card number.</small>
-      <label>Account nickname<input id="scope" maxlength="32" value="Card 1" autocomplete="off"></label>
-      <div class="inbox-highlight">
-       <strong>Read an image on this device</strong>
-       <small id="availability" role="status">Checking for an installed image model…</small>
-       <div id="scan-controls" hidden>
-        <label>Fictional receipt or card image<input id="scan-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
-        <button id="scan" class="primary">Read on device</button>
-       </div>
-      </div>
-      <h3>Use an assistant’s response</h3>
-      <small>Copy the instructions and give them to an assistant with fictional images. Anything you share there follows its privacy rules. Cuadra sends nothing.</small>
-      <details><summary>View instructions</summary><textarea readonly id="prompt" aria-label="Instructions" rows="6">${escape(promptText)}</textarea></details>
-      <button id="copy">Copy instructions</button>
-      <label>Paste response<textarea autocomplete="off" spellcheck="false" rows="4" id="response" placeholder="Paste JSON here"></textarea></label>
-      <label>Or choose a JSON file<input type="file" id="response-file" accept=".json,application/json"></label>
-      <small>Version 1 · up to 64 KB, 10 documents and 100 rows. Check every draft against the original.</small>
-      <p id="import-error" role="alert"></p>
-      `,
-      '<button id="inbox-back">Back</button><button class="primary" id="import">Review response</button>',
-    );
-    const availability = $("#availability");
-    canRead().then((ready) => {
-      if (!availability.isConnected) return;
-      availability.textContent = ready
-        ? "An image model is ready. Only the selected file and instructions go to the browser model. PNG, JPEG or WebP up to 8 MB."
-        : "No compatible image model is ready. You can paste a response below or use the journal’s manual screenshot option.";
-      $("#scan-controls").hidden = !ready;
-    });
-    $("#inbox-back").onclick = () => list();
-    $("#copy").onclick = async (event) => {
-      const button = event.currentTarget;
-      try {
-        await navigator.clipboard.writeText(promptText);
-        button.textContent = "Copied";
-      } catch {
-        if (!button.isConnected) return;
-        $("details").open = true;
-        $("#prompt").select();
-        button.textContent = "Select and copy manually";
-      }
-    };
-    const response = $("#response"),
-      picker = $("#response-file");
-    response.oninput = () => (picker.value = "");
-    picker.onchange = () => {
-      if (picker.files.length) response.value = "";
-    };
-    async function read(local) {
-      const error = $("#import-error");
-      const image = $("#scan-file").files[0];
-      const file = picker.files[0];
-      const account = $("#scope").value;
-      const button = $(local ? "#scan" : "#import");
-      const label = button.textContent;
-      const control = (cancel = new AbortController());
-      const timer = setTimeout(() => control.abort(), 60000);
-      try {
-        button.textContent = "Reading…";
-        error.textContent = "";
-        $("#import").disabled = $("#scan").disabled = true;
-        if (!local && file?.size > maxInput)
-          throw Error("Choose a JSON file up to 64 KB.");
-        const text = local
-          ? await extract(image, control.signal)
-          : file
-            ? await file.text()
-            : response.value;
-        control.signal.throwIfAborted();
-        if (!dialog.open || !button.isConnected) return;
-        const rows = parseImport(text, account);
+  function add(initial) {
+    view("Upload receipt", uploadPanel, uploadActions);
+    disposeUpload = startUpload({
+      dialog,
+      initial,
+      back: () => list(),
+      manual(file) {
+        dialog.close();
+        openManual(file);
+      },
+      deliver(rows, direct) {
         if (personal.queue.length + rows.length > 100)
           throw Error(
             "Finish or clear earlier drafts first. Keep at most 100 drafts.",
           );
-        rows.forEach((row) => {
-          row.via = local ? "On-device reading" : "Imported response";
-          if (local) row.file = image;
-        });
         personal.queue.push(...rows);
-        list(
-          rows.length +
-            " draft" +
-            (rows.length === 1 ? "" : "s") +
-            " added. Nothing posted.",
-        );
-      } catch (err) {
-        if (!error.isConnected) return;
-        error.textContent = control.signal.aborted
-          ? "Reading timed out. Try a smaller image or paste a response."
-          : err.message;
-        error.scrollIntoView({ block: "nearest" });
-      } finally {
-        clearTimeout(timer);
-        if (button.isConnected) {
-          button.textContent = label;
-          $("#import").disabled = $("#scan").disabled = false;
-        }
-      }
-    }
-    $("#import").onclick = () => read(false);
-    $("#scan").onclick = () => read(true);
+        if (direct) review(rows[0]);
+        else
+          list(
+            rows.length +
+              " draft" +
+              (rows.length === 1 ? "" : "s") +
+              " added. Nothing posted.",
+          );
+      },
+    });
   }
 
   function review(source, editing, book = getBook()) {
@@ -312,7 +238,8 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
       <button id="new-line">Add item</button>`
           : ""
       }
-      <div id="shares" aria-live="polite"></div><div id="matches"></div>`;
+      <div id="shares" aria-live="polite"></div><div id="matches"></div>
+      ${source.file ? '<label class="verify"><input id="checked-photo" type="checkbox">I checked the amounts and details against the photo.</label>' : ""}`;
     view(
       editing ? "Edit entry" : sample ? "Practice review" : "Review draft",
       `
@@ -326,9 +253,11 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
           ${!sample && !editing ? "<small>Confirming keeps the account nickname and reference with the entry.</small>" : ""}
           ${editing?.origins.length === 2 ? `<small>Linked card · ${escape(editing.origins[1].scope)} · ${escape(editing.origins[1].ref || "No reference")}</small>` : ""}
           ${!editing ? `<small class="flags">${holds(source).join(" · ")}</small>` : ""}
+          ${source.skippedLines ? '<small class="flags">Some lines could not be read. Check every item against the photo.</small>' : ""}
           ${!editing && !source.ref ? '<small class="flags">No reference to check for repeats. Compare with your journal before posting.</small>' : ""}
           ${source.zeroItems ? `<small>Zero amounts excluded from the split and journal</small>${source.zeroItems.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}` : ""}
-          ${source.file || sample ? '<img id="original" alt="Fictional document for comparison">' : source.items && !editing ? `<details><summary>Extracted lines</summary>${source.items.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}</details>` : ""}
+          ${source.file || sample ? '<div class="original-frame"><img id="original" alt="Fictional document for comparison"></div><button id="zoom-doc">Enlarge</button>' : source.items && !editing ? `<details><summary>Extracted lines</summary>${source.items.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}</details>` : ""}
+          ${source.file && !blocked ? '<button id="jump-details">Check details ↓</button>' : ""}
           ${notes.length ? `<p><b>Possible overlap</b></p>${notes.map((d) => `<small>${d.items ? "Receipt" : d.status === "pending" ? "Pending · excluded" : d.status} · ${escape(ref(d))} · ${escape(d.amountText)}</small>`).join("")}` : ""}
           ${receipts
             .map(
@@ -346,6 +275,19 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
     );
     if (source.file)
       $("#original").src = previewURL = URL.createObjectURL(source.file);
+    if ($("#jump-details"))
+      $("#jump-details").onclick = () => {
+        $("#description").focus({ preventScroll: true });
+        $("#description")
+          .closest(".review-grid > div")
+          .scrollIntoView({ block: "start" });
+      };
+    if ($("#zoom-doc"))
+      $("#zoom-doc").onclick = () => {
+        $("#zoom-doc").textContent = $("#original").classList.toggle("large")
+          ? "Fit image"
+          : "Enlarge";
+      };
     if (sample) $("#original").src = "/" + source.id[0] + ".svg";
     $("#inbox-back").onclick = () => (editing ? dialog.close() : list());
     if (!editing)
@@ -442,7 +384,11 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
         decisions = $("#matches");
       $("#post").disabled = true;
       if (source.items) $("#new-line").disabled = all(".line").length >= 50;
-      if (event?.target.id !== "choice") decisions.replaceChildren();
+      const checked = $("#checked-photo");
+      if (!["choice", "checked-photo"].includes(event?.target.id)) {
+        decisions.replaceChildren();
+        if (checked) checked.checked = false;
+      }
       preview.className = "inbox-highlight";
       try {
         const proposal = plan();
@@ -463,7 +409,11 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
           ${opt("separate", copiesOnly && !posted.length ? "Record only this copy" : "Separate purchase · record another")}</select></label>
           <small>${posted.length ? "Check the journal before posting." : copiesOnly ? "Other copies of this reference will be blocked." : links.length ? "Link a matching charge to keep one entry." : "Check the reference and time."} Skip the draft if it is already counted.</small>`;
         }
-        if (!$("#choice") || $("#choice").value) $("#post").disabled = false;
+        if (
+          (!$("#choice") || $("#choice").value) &&
+          (!checked || checked.checked)
+        )
+          $("#post").disabled = false;
       } catch (err) {
         preview.className = "flags";
         preview.textContent = err.message;
@@ -479,6 +429,7 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
       };
     $("#post").onclick = () => {
       let entry, link;
+      if ($("#checked-photo") && !$("#checked-photo").checked) return;
       try {
         ({ entry, link } = resolveReview(plan(), $("#choice")?.value));
         const entries = book.entries.filter((e) => e !== editing).concat(entry);
@@ -511,6 +462,7 @@ export function createInbox({ books, getBook, onSave, escape, usd }) {
   }
 
   return {
+    upload: add,
     edit(book, entry) {
       const origin = entry.origins[0];
       review(

@@ -73,6 +73,7 @@ try {
   );
   console.log("Browser image model ready:", await $("#scan").isVisible());
   await fits();
+  await click("#assistant-import > summary");
   await fill("#response", "{}");
   await click("#import");
   assert.match(await content("#import-error"), /missing fields/);
@@ -113,6 +114,7 @@ try {
   const before = await saved();
   await click("#open-inbox");
   await click("#start-import");
+  await click("#assistant-import > summary");
   await fill("#response", JSON.stringify(example));
   await click("#import");
   assert.equal(await saved(), before);
@@ -144,6 +146,7 @@ try {
   await click("#open-inbox");
   assert.equal(await $(".draft").count(), 0);
   await click("#start-import");
+  await click("#assistant-import > summary");
   await $("#response-file").setInputFiles({
     name: "receipt.json",
     mimeType: "application/json",
@@ -203,12 +206,12 @@ try {
     ...file,
     buffer: Buffer.from("invalid"),
   });
-  await click("#scan");
   await page.waitForFunction(() =>
     document
       .querySelector("#import-error")
       ?.textContent.includes("could not be read"),
   );
+  assert.ok(await $("#scan").isDisabled());
   await $("#scan-file").setInputFiles(file);
   assert.deepEqual(await page.evaluate(() => sessions), []);
   await click("#scan");
@@ -229,6 +232,8 @@ try {
   await fill("#transaction-date", "2026-06-07");
   await select("#currency", "USD");
   await fill("#total", "9.50");
+  assert.ok(await $("#post").isDisabled());
+  await click("#checked-photo");
   await click("#post");
   await click("#inbox-close");
   assert.equal(await content("#spent"), "$35.50");

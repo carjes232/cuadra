@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0
+
+- Choose, drop, paste or share a fictional receipt image. Read it locally with the installed English text reader, compare the proposed items with the photo and confirm before posting.
+- Keep the receipt reader available offline after setup. Manual entry works without installing it. Only the optional browser model can read card screenshots directly.
+- Use the included receipt image to try an actual scan. Small, faint or angled print can still require corrections.
+
 ## 0.3.1
 
 - Keep receipt times and references on the total row in the extraction instructions. Warn when a reference is absent. Allow corrections before posting and check both references for duplicates.

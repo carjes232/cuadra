@@ -61,3 +61,36 @@ test("loopback serves only static demo files by GET and HEAD", async (t) => {
   });
   assert.equal(status, 404);
 });
+
+test("only the reader worker can compile Wasm, only fixed local assets are served", async (t) => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const request = (path) => fetch(origin + path, { method: "HEAD" });
+  for (const path of ["/", "/reader.js", "/reader-core.js", "/sw.js"]) {
+    const response = await request(path);
+    assert.equal(response.status, 200);
+    assert.doesNotMatch(
+      response.headers.get("content-security-policy"),
+      /unsafe-eval/,
+    );
+  }
+  const worker = await request("/reader-worker.js");
+  const policy = worker.headers.get("content-security-policy");
+  assert.match(policy, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.match(policy, /connect-src 'self'/);
+  assert.equal(
+    (await request("/reader-core.wasm")).headers.get("content-type"),
+    "application/wasm",
+  );
+  assert.equal(
+    (await request("/reader-english.bin")).headers.get("content-encoding"),
+    "gzip",
+  );
+  for (const path of [
+    "/node_modules/tesseract.js-core/package.json",
+    "/reader-worker.wasm",
+    "/examples/receipt.png",
+  ])
+    assert.equal((await request(path)).status, 404);
+});

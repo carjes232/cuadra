@@ -20,23 +20,63 @@ export async function canRead(model = globalThis.LanguageModel) {
   }
 }
 
-export async function extract(file, signal, model = globalThis.LanguageModel) {
+export function checkImage(file) {
   if (
     !file?.size ||
     file.size > 8 * 1024 * 1024 ||
     !["image/png", "image/jpeg", "image/webp"].includes(file.type)
   )
     throw Error("Choose a PNG, JPEG or WebP image up to 8 MB.");
+}
+export async function decodeImage(file) {
+  checkImage(file);
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const signature = String.fromCharCode(...bytes);
+  const matches = {
+    "image/png": signature.startsWith("\x89PNG\r\n\x1a\n"),
+    "image/jpeg": signature.startsWith("\xff\xd8\xff"),
+    "image/webp": signature.startsWith("RIFF") && signature.endsWith("WEBP"),
+  };
+  const unreadable = "This image could not be read. Try a different file.";
+  if (!matches[file.type]) throw Error(unreadable);
+  // The manual preview can still work in a browser without ImageBitmap.
+  let image;
+  if (globalThis.createImageBitmap)
+    image = await createImageBitmap(file).catch(() => null);
+  else {
+    const preview = new Image();
+    const url = URL.createObjectURL(file);
+    try {
+      preview.src = url;
+      await preview.decode();
+      image = {
+        width: preview.naturalWidth,
+        height: preview.naturalHeight,
+        close: () => preview.removeAttribute("src"),
+      };
+    } catch {
+      throw Error(unreadable);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  if (!image) throw Error(unreadable);
+  if (image.width * image.height > 16000000) {
+    image.close();
+    throw Error("Choose an image up to 16 megapixels.");
+  }
+  return image;
+}
+
+export async function extract(file, signal, model = globalThis.LanguageModel) {
+  checkImage(file);
   if (!(await canRead(model)))
-    throw Error("No ready image model. Paste a response or use manual entry.");
+    throw Error(
+      "No ready image model. Use the receipt reader or enter by hand.",
+    );
   signal.throwIfAborted();
-  // Decode locally so invalid files never reach the prompt. Bound image dimensions.
-  const image = await createImageBitmap(file).catch(() => null);
-  if (!image)
-    throw Error("This image could not be read. Try a different file.");
-  const pixels = image.width * image.height;
+  const image = await decodeImage(file);
   image.close();
-  if (pixels > 16000000) throw Error("Choose an image up to 16 megapixels.");
   signal.throwIfAborted();
   let session;
   try {

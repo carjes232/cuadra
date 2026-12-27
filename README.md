@@ -6,15 +6,25 @@ Start with a personal journal in USD. Add groups when you need them. Local savin
 
 ## Try it locally
 
-Install Node.js 22.12 or newer. Open a terminal in this folder and run `npm start`. Open [Cuadra](http://127.0.0.1:4173) on the same computer. No package install is needed for the browser demo. Press Ctrl+C in the terminal to stop.
+Install Node.js 22.12 or newer. From a source checkout run `npm ci` once to install the receipt reader and other locked dependencies. Start Cuadra with `npm start` and open [Cuadra](http://127.0.0.1:4173) on the same computer. Press Ctrl+C in the terminal to stop.
+
+If you have the preview ZIP with the reader included, extract it and run `npm start` from the extracted folder. Manual entry and the sample journal also work from source without installing packages.
 
 **Use fictional details only.** This preview has no account recovery, encryption or sync. Your journal starts empty and stays in memory unless you choose **Save on device**. To try a prefilled group, choose **Load example**. It stays separate from your journal.
+
+## Read a receipt
+
+1. Choose **Upload receipt** and select the included [fictional receipt](examples/receipt.png). You can also open **AI inbox → Add documents** and drop or paste an image.
+2. Choose **Read receipt**. Cuadra reads the printed text on this device and opens a draft. Check the five lines, including the $2.50 discount, against the $45.76 total.
+3. Choose a journal or group, correct any mistakes and confirm the details. Only **Confirm & post** records the purchase. You can leave the draft in the inbox and come back before reloading.
+
+A clear, upright receipt in English works best. A missing date, ambiguous currency or incorrect total requires review. Try **Enter manually** if the reader cannot find a single printed total. No API key, browser AI model or cloud upload is needed.
 
 ## Try the AI inbox
 
 Choose **AI inbox → Try a sample**. Open the $54 receipt, choose **Me** as payer and keep the packed lunch for yourself by unchecking both guests on that line. Link posted charge **C41**, then choose **Post in practice**. Your share is $26. The two guests owe $14 each. Closing the sample clears it.
 
-This is an offline replay. To review new fictional documents, choose **Add documents** and paste a structured response or use a ready on-device image model where supported. No model is required to run Cuadra. See the [walkthrough, sample JSON and limitations](INBOX.md).
+This example uses an offline replay. **Add documents** also accepts structured responses and offers a separate browser AI option when available. See the [walkthrough, sample JSON and limitations](INBOX.md).
 
 ## Try a shared dinner
 
@@ -33,11 +43,11 @@ Cuadra flags possible repeats within the destination journal or group when the d
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Version 0.3 reads saved version 1 journals. The next save writes version 2, including confirmed item splits and source references. Close older tabs before upgrading. Previous versions cannot open the new format.
+**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Cuadra reads saved version 1 journals. The next save writes version 2, including confirmed item splits and source references. Close older tabs before upgrading. Previous versions cannot open the new format.
 
 ## Enter from a screenshot
 
-Choose **Use screenshot** and select one fictional PNG, JPEG or WebP image up to 8 MB. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. The preview is temporary. This manual workflow keeps image reading separate from the AI inbox. Cuadra has no bank connection or wallet notification access.
+Choose **Upload receipt** and select one fictional PNG, JPEG or WebP image up to 8 MB and 16 megapixels. For a screenshot or handwritten bill choose **Enter manually**. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. Sharing opens the preview and waits for your choice. Cuadra has no bank connection or wallet notification access.
 
 ## Replay the example
 
@@ -65,7 +75,7 @@ USD only. Enter positive amounts with up to two decimal places and select refund
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox and a simulated browser model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, a real offline receipt scan and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

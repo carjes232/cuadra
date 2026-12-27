@@ -448,7 +448,9 @@ function split(e, book = g) {
 }
 function addButtons() {
   return (
-    '<div class="entry-buttons"><button id="photo">Use screenshot</button><button class="primary" id="add">' +
+    '<div class="entry-buttons"><button id="photo">' +
+    (g === sample ? "Use screenshot" : "Upload receipt") +
+    '</button><button class="primary" id="add">' +
     (g === personal ? "+ Add transaction" : "+ Add expense") +
     "</button></div>"
   );
@@ -460,7 +462,8 @@ function photoControls() {
 function openReceipt(file) {
   if (dialog.open || decision.open || !file) return;
   $("#share-error").textContent = "";
-  edit(undefined, undefined, false, file);
+  if (g === sample) edit(undefined, undefined, false, file);
+  else inbox.upload(file);
 }
 $("#picker").onchange = (event) => {
   const [file] = event.target.files;
@@ -647,7 +650,9 @@ function render() {
   const expanded = panel.querySelector("details")?.open;
   if (review && !isExample) {
     panel.innerHTML =
-      '<h2>Nothing waiting for review</h2><p>Read a fictional screenshot beside a new draft and enter the details yourself. The scripted example stays separate.</p><button id="photo">Use screenshot</button>';
+      '<h2>Nothing waiting for review</h2><p>Read a fictional screenshot beside a new draft and enter the details yourself. The scripted example stays separate.</p><button id="photo">' +
+      (g === sample ? "Use screenshot" : "Upload receipt") +
+      "</button>";
     photoControls();
     return;
   }
@@ -679,6 +684,7 @@ function render() {
 const inbox = createInbox({
   books,
   getBook: () => g,
+  openManual: (file) => edit(undefined, undefined, false, file),
   escape,
   usd,
   onSave(book, entry) {

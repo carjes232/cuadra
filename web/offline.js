@@ -28,7 +28,7 @@ export function receiptDraft(dialog, file) {
   const frame = document.createElement("div");
   frame.append(image);
   panel.textContent =
-    "Read the image and enter one transaction below. No text extraction. The image is discarded when you close this draft.";
+    "Enter one transaction by hand. The image is discarded when you close this draft.";
   panel.append(frame, zoom);
   const dispose = () => {
     image.onload = image.onerror = null;
@@ -107,7 +107,7 @@ export function setupOffline(openReceipt, add) {
         if (file && !$("dialog[open]")) openReceipt(file);
         else
           $("#share-error").textContent =
-            "Could not open the shared file. Choose Use screenshot to select one image.";
+            "Could not open the shared file. Use Upload receipt to select one image.";
       },
     );
   }

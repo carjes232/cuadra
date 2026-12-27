@@ -26,6 +26,14 @@ const allowed = new Set([
   "/inbox.js",
   "/inbox-example.js",
   "/inbox.css",
+  "/reader.js",
+  "/upload.js",
+  "/receipt.js",
+  "/reader-pack.js",
+  "/reader-worker.js",
+  "/reader-core.js",
+  "/reader-core.wasm",
+  "/reader-english.bin",
   "/app.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
@@ -177,7 +185,7 @@ try {
   await page.locator("#ledger").selectOption("0");
   const pick = async (file) => {
     const chooser = page.waitForEvent("filechooser");
-    await click("Use screenshot");
+    await click("Upload receipt");
     await (await chooser).setFiles(file);
   };
   for (const file of [
@@ -185,11 +193,15 @@ try {
     { ...image, buffer: Buffer.from("invalid") },
   ]) {
     await pick(file);
-    await page.getByText(/Choose one valid PNG/).waitFor();
-    assert.ok(await page.locator("#confirm").isDisabled());
-    await click("Cancel");
+    await page
+      .getByRole("alert")
+      .filter({ hasText: /Choose a PNG|could not be read/ })
+      .waitFor();
+    assert.ok(await page.locator("#read-receipt").isDisabled());
+    await click("Close inbox");
   }
   await pick(image);
+  await click("Enter manually");
   await page.waitForFunction(
     () => document.querySelector("#receipt img")?.naturalWidth > 0,
   );
@@ -199,6 +211,7 @@ try {
   await page.waitForFunction(() => !document.querySelector("#receipt img"));
   assert.equal(await readSave(), before);
   await pick(image);
+  await click("Enter manually");
   await field("label").fill("Bakery");
   await field("amount").fill("12.50");
   assert.equal(await readSave(), before);
@@ -220,10 +233,11 @@ try {
   await page.locator("input").setInputFiles(image);
   await click("Send");
   await page.waitForFunction(
-    () => document.querySelector("#receipt img")?.naturalWidth > 0,
+    () => document.querySelector("#photo-preview img")?.naturalWidth > 0,
   );
   assert.equal(page.url(), origin + "/");
-  await click("Cancel");
+  assert.ok(await page.locator("#read-receipt").isEnabled());
+  await click("Close inbox");
   await check("#spent", "$37.50");
   const urls = await page.evaluate(async () => {
     const names = (await caches.keys()).filter((n) =>

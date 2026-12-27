@@ -217,3 +217,89 @@
     max-width: 44%;
   }
 }
+
+#drop-zone {
+  border: 1.5px dashed #87a797;
+  background: #f2f7f1;
+  text-align: center;
+  border-radius: 12px;
+  padding: 18px 12px;
+  margin: 16px 0 10px;
+}
+#drop-zone.over {
+  border-color: #146646;
+  background: #dceddc;
+}
+#choose-photo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  padding-inline: 16px;
+}
+#photo-preview img {
+  display: block;
+  margin: 0 auto 12px;
+  width: auto;
+  max-width: 100%;
+  max-height: min(32dvh, 265px);
+  border-radius: 4px;
+  box-shadow: 0 2px 9px #183d341c;
+}
+#reader-help {
+  margin-bottom: 12px;
+}
+#scan-controls {
+  margin: 10px 0;
+}
+#reading:not(:empty) {
+  color: #146646;
+  font-weight: 600;
+}
+#account-options,
+#assistant-import {
+  border-top: 1px solid #ced8cc;
+  font-size: 14px;
+}
+#account-options input,
+#assistant-import textarea {
+  font-size: 16px;
+}
+#inbox .original-frame {
+  margin-top: 12px;
+  max-height: 45dvh;
+  overflow: auto;
+}
+#inbox .original-frame img {
+  width: 100%;
+  display: block;
+  margin: 0;
+}
+#inbox .original-frame img.large {
+  width: max(720px, 180%);
+}
+#inbox .verify {
+  margin-top: 14px;
+  font-size: 14px;
+}
+@media (max-width: 360px) {
+  #inbox .actions:has(#read-receipt) button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+}
+
+#jump-details {
+  margin-left: 6px;
+}
+@media (min-width: 720px) {
+  #jump-details {
+    display: none;
+  }
+}
+@media (max-width: 719px) {
+  #inbox .original-frame img:not(.large) {
+    max-height: 32dvh;
+    object-fit: contain;
+  }
+}

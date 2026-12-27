@@ -37,7 +37,7 @@ export function signedCents(value) {
 }
 // Keep the printed evidence unchanged. Only normalize separators when the
 // two decimal digits make their role clear. Never infer a currency from them.
-function printedCents(amountText, allowZero) {
+export function printedCents(amountText, allowZero) {
   const raw = amountText
     .replace(/\s*(credit|debit)$/i, "")
     .replace(/^\$[-−]/, "-$");

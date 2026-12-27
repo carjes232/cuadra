@@ -1,6 +1,6 @@
 # AI inbox
 
-The inbox turns one receipt or a set of card rows into drafts. Only a person can post a draft. You can try the whole review without an account, an installed model or a network connection once the app is ready offline.
+The inbox turns one receipt or a set of card rows into drafts. Only a person can post a draft. You can try the whole review without an account or network connection once the app is ready offline.
 
 ## A $54 dinner in two minutes
 
@@ -11,13 +11,22 @@ The inbox turns one receipt or a set of card rows into drafts. Only a person can
 5. Leave the $14 credit undecided. A matching amount alone cannot show whether someone repaid you. Open **KIOSK 3** and check its $1 discrepancy. The date and currency are also uncertain. Skip it or come back later.
 6. Close the inbox or choose **End practice** to discard this session. The sample cannot change your journal.
 
-## Bring a fictional document
+## Upload a fictional receipt
 
-In a personal journal or group, choose **AI inbox → Add documents**. Use the same nickname for screenshots from the same account. Avoid card numbers. Create a group first if you plan to split a purchase.
+From a personal journal or group choose **Upload receipt**. To drag or paste an image, open **AI inbox → Add documents**. Either path accepts a single PNG, JPEG or WebP up to 8 MB and 16 megapixels. Create a group first to share a purchase. Use the same account nickname for overlapping documents and avoid card numbers.
 
-- **Read on device** appears only if the browser reports an available image-capable `LanguageModel`. Choose one fictional PNG, JPEG or WebP file up to 8 MB and 16 megapixels. Selecting the file alone does nothing. The button requests a reading from that browser model using just the selected image and [instructions](web/capture.js). Cuadra has no cloud fallback or model installer. This experimental API depends on the browser, device and installed model. The automated test uses a stand-in. No live recognition accuracy or mobile support is claimed.
-- **Copy instructions** copies a generic prompt without journal data. If you choose to use a separate assistant, give it the instructions and fictional documents yourself. Review its data policy first. Paste the response or choose a JSON file and press **Review response**. Imported text has no attached image. Keep the original nearby for comparison.
-- **Use screenshot** on the journal remains available for manual entry. Shared files open there too. Nothing automatically runs an extraction.
+1. Select the [included receipt](examples/receipt.png) and check the preview. Choosing or sharing an image never starts recognition on its own.
+2. Select **Read receipt** to run the local text reader. It uses WebAssembly in a temporary worker in this browser. The reader runs offline after setup. Use **Stop** to cancel a scan. Use **Enter manually** if you prefer to type a single transaction with the image alongside.
+3. Compare the proposed items, date and reference with the original. Use **Enlarge** to inspect small print. Look for five lines, including a negative $2.50 voucher and a $45.76 total. Fix mistakes, check the verification box and choose **Confirm & post**. Editing a field resets the check.
+
+The reader works best with a clear, upright English receipt, prices at the right, at least one item and a single labeled total. It uses the last price on a line with multiple amounts. It can miss discounts, confuse similar characters, misread dates or skip lines. It never invents a balancing item. A missing decimal may leave a mismatch that you need to correct. Numeric year-first dates can be filled automatically. Check all dates and currencies. A dollar sign alone does not select USD.
+
+A source checkout needs `npm ci` before `npm start` to include the reader. If you installed it later, restart the server, close older tabs and reopen the app online to refresh the offline files. When the reader is unavailable, the manual and response options still work.
+
+## Other ways to add documents
+
+- **Read with browser AI** is a separate option for receipts or card screenshots. It appears only if an image-capable `LanguageModel` reports availability. That option sends the selected image and [instructions](web/capture.js) to the installed browser model. There is no cloud fallback or model installer. This experimental API depends on the browser, device and installed model. Automated tests simulate that API. The local text reader has its own real browser test.
+- **Import an assistant’s response** lets you copy a generic prompt without journal data. If you choose to use a separate assistant, give it the instructions and fictional documents yourself. Review its data policy first. Paste the response or choose a JSON file and press **Review response**. Imported text has no attached image. Keep the original nearby for comparison.
 
 Check the signed amount and source evidence. Choose where to record the purchase, correct fields, choose the payer and assign people to each item. Changing the destination resets people and splits. Every item needs at least one person. Include tax and tip once, use a minus sign for discounts and reconcile the items to the printed total. **Confirm & post** records one entry. Back or Close discards edits to the draft and leaves the original draft available. Skip hides a draft until **Restore skipped**. **Clear all drafts** removes both visible and skipped drafts. Reloading loses unfinished drafts.
 

@@ -11,14 +11,20 @@ const lines = Object.entries(packages)
       path.split("node_modules/").at(-1),
       p.version,
       p.license || "CHECK",
-      p.dev ? "development" : "adapter",
+      p.dev
+        ? "development"
+        : path.includes("tesseract.js")
+          ? "receipt reader"
+          : "adapter",
     ].join(" | "),
   );
 writeFileSync(
   "DEPENDENCIES.md",
   `# Dependency inventory
 
-Generated from npm lock metadata with \`npm run refresh\`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. The browser and static server use only platform APIs. The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
+Generated from npm lock metadata with \`npm run refresh\`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. Manual entry and the static server use platform APIs. The receipt reader uses the non-SIMD LSTM WebAssembly build from [tesseract.js-core](https://github.com/naptha/tesseract.js-core) and English data from [tessdata](https://github.com/naptha/tessdata). The English npm wrapper declares MIT. The upstream language data has its own [Apache 2.0 license](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE). The inventory lists npm packages. The reader also contains compiled libraries. Retain the engine and model licenses and bundled library notices when redistributing binaries.
+
+The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
 
 Package | Version | Declared license | Use
 --- | --- | --- | ---
