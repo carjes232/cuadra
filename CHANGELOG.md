@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.2
 
 - Choose a payer for each new manual entry and confirm possible repeats. Pressing Enter in the amount field leaves the draft open.
 - Overlap warnings follow posted and pending items in either order. Different ride references stay separate.
