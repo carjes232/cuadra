@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="550" height="418" viewBox="0 0 550 418">
+<rect fill="#f5f5f9" width="100%" height="100%"/>
+<g font-family="DejaVu Sans" fill="#192840">
+<text x="24" y="42" font-size="17">SYNTHETIC CARD ACTIVITY   /   USD</text>
+<text x="24" y="84" font-size="26" font-weight="bold">7 June 2026</text>
+<path stroke="#d4d6db" d="M24,105H526 M24,204H526 M24,304H526"/>
+<g font-size="21">
+<text x="24" y="144">CAFE TERMINAL</text><text x="524" y="144" text-anchor="end">54.00 debit</text>
+<text x="24" y="243">CAFE TERMINAL</text><text x="524" y="243" text-anchor="end">54.00 debit</text>
+<text x="24" y="344">Incoming transfer</text><text x="524" y="344" text-anchor="end">14.00 credit</text>
+</g>
+<g font-size="18" fill="#435f77">
+<text x="24" y="177">13:05    Posted    Ref C41</text>
+<text x="24" y="276">13:04    Pending    Ref H23</text>
+<text x="24" y="377">14:25    Posted    Ref P09</text></g></g></svg>

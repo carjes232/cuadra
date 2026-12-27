@@ -80,7 +80,9 @@ function requireValid(condition) {
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    saved.version === 1 && Array.isArray(saved.books) && saved.books.length,
+    [1, 2].includes(saved.version) &&
+      Array.isArray(saved.books) &&
+      saved.books.length,
   );
   return saved.books.map((raw, index) => {
     const book = index === 0 ? personalBook() : group(raw.title, raw.people);
@@ -114,7 +116,17 @@ export function restore(text) {
       }
     }
     book.entries = raw.entries.map(
-      ({ label, amount, payer, participants, date, category, income }) => {
+      ({
+        label,
+        amount,
+        payer,
+        participants,
+        date,
+        category,
+        income,
+        origins,
+        items,
+      }) => {
         requireValid(
           typeof label === "string" &&
             label.trim() &&
@@ -125,7 +137,64 @@ export function restore(text) {
           typeof income === "boolean" &&
             (!income || (index === 0 && amount > 0)),
         );
-        return { label, amount, payer, participants, date, category, income };
+        const entry = {
+          label,
+          amount,
+          payer,
+          participants,
+          date,
+          category,
+          income,
+        };
+        if (origins !== undefined) {
+          requireValid(
+            saved.version === 2 &&
+              Array.isArray(origins) &&
+              origins.length &&
+              origins.length <= 2,
+          );
+          requireValid(
+            origins.length === 1 ||
+              (origins[0].kind === "receipt" && origins[1].kind === "card"),
+          );
+          entry.origins = origins.map(
+            ({ kind, scope, ref, merchant, date }) => {
+              requireValid(
+                ["card", "receipt"].includes(kind) &&
+                  typeof scope === "string" &&
+                  scope.trim() &&
+                  scope.length <= 32,
+              );
+              requireValid(
+                ref === null ||
+                  (typeof ref === "string" && ref.trim() && ref.length <= 48),
+              );
+              if (kind === "receipt") {
+                requireValid(
+                  typeof merchant === "string" && merchant.length <= 120,
+                );
+                requireValid(date === null || validDate(date));
+                return { kind, scope, ref, merchant, date };
+              }
+              return { kind, scope, ref };
+            },
+          );
+        }
+        if (items !== undefined) {
+          requireValid(
+            entry.origins?.[0].kind === "receipt" &&
+              Array.isArray(items) &&
+              !income &&
+              amount > 0,
+          );
+          entry.items = items.map(({ label, amount, participants }) => ({
+            label,
+            amount,
+            participants,
+          }));
+        }
+        requireValid(entry.origins?.[0].kind !== "receipt" || entry.items);
+        return entry;
       },
     );
     settle(book);

@@ -1,5 +1,5 @@
 // Change this cache name whenever a shell asset changes. Old tabs finish on the old worker.
-const cacheName = "cuadra-shell-0.2.0-1";
+const cacheName = "cuadra-shell-0.3.0-1";
 const assets = [
   "/",
   "/index.html",
@@ -12,6 +12,14 @@ const assets = [
   "/style.css",
   "/A.svg",
   "/B.svg",
+  "/C.svg",
+  "/D.svg",
+  "/E.svg",
+  "/imports.js",
+  "/capture.js",
+  "/inbox.js",
+  "/inbox-example.js",
+  "/inbox.css",
   "/app.webmanifest",
   "/icon-192.png",
   "/icon-512.png",

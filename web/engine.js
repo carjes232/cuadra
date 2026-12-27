@@ -65,7 +65,7 @@ export function group(title, names) {
     entries: [],
   };
 }
-export function allocation(n, { amount, payer, participants }) {
+export function allocation(n, { amount, payer, participants, items }) {
   const ids = [...new Set(participants)].sort((a, b) => a - b);
   if (
     !Number.isSafeInteger(amount) ||
@@ -79,6 +79,38 @@ export function allocation(n, { amount, payer, participants }) {
       "Check the amount, payer and participants. Pick at least one participant.",
     );
   const shares = Array(n).fill(0);
+  if (items !== undefined) {
+    if (!Array.isArray(items) || !items.length || items.length > 50)
+      throw Error("Include 1 to 50 receipt items.");
+    let sum = 0;
+    const included = new Set();
+    for (const item of items) {
+      if (
+        typeof item.label !== "string" ||
+        !item.label.trim() ||
+        item.label.length > 120 ||
+        !Array.isArray(item.participants)
+      )
+        throw Error("Check each receipt item.");
+      const line = allocation(n, {
+        amount: item.amount,
+        participants: item.participants,
+        payer,
+      });
+      item.participants.forEach((i) => {
+        included.add(i);
+        shares[i] += line[i];
+      });
+      sum += item.amount;
+    }
+    if (
+      sum !== amount ||
+      included.size !== ids.length ||
+      ids.some((i) => !included.has(i))
+    )
+      throw Error("The items must match the total and the people sharing it.");
+    return shares;
+  }
   ids.forEach(
     (id, i) =>
       (shares[id] =

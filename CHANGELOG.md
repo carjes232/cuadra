@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0
+
+- Review receipt and statement drafts in an AI inbox. Try the isolated offline sample, import a structured response or select an image for an already available browser model.
+- Compare matching charges and receipts before posting. Split individual items, discounts, tax and tips. Keep pending authorizations out of spending.
+- Check fictional batches with the read-only `preview_inbox` MCP tool.
+- Open existing version 1 journals. Saving now writes version 2 for itemized entries and source references.
+
 ## 0.2.0
 
 - Start with a personal journal. Enter income, expenses and refunds by month. Connect your share of a group without counting the same payment twice.

@@ -16,6 +16,7 @@ import {
 } from "./journal.js";
 import { journalStore } from "./storage.js";
 import { setupOffline, receiptDraft } from "./offline.js";
+import { createInbox } from "./inbox.js";
 const $ = (s) => document.querySelector(s);
 const escape = (s) =>
   String(s)
@@ -197,6 +198,17 @@ function wallets() {
   );
 }
 function source(e) {
+  if (e.origins)
+    return (
+      "<small>" +
+      (e.items
+        ? "Receipt · " +
+          e.items.length +
+          " items" +
+          (e.origins.length === 2 ? " · Linked to card" : "")
+        : "Statement") +
+      "</small>"
+    );
   return e.id
     ? `<small>${escape(e.id)} · ${escape(e.time)} · Ref ${escape(e.ref)}</small>`
     : "";
@@ -244,6 +256,7 @@ function sharingFields(book, e) {
  <fieldset><legend>Split equally among</legend>${book.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset>`;
 }
 function edit(entry, index, candidate = false, image = null) {
+  if (entry?.origins && !candidate) return inbox.edit(g, entry);
   let target = g;
   const linked = books.slice(1).filter((book) => book.me !== null);
   const solo = g === personal;
@@ -496,7 +509,7 @@ function personalView(panel) {
        ? activity
            .map(
              ({ entry: e, book, share, paid, index }, i) => `
-    <article><div><b>${escape(e.label)}</b>
+    <article><div><b>${escape(e.label)}</b>${source(e)}
       <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
       ${book !== personal ? "<small>" + escape(book.title) + " · My share " + usd(share) + " · I paid " + usd(paid) + "</small>" : ""}
     </div><strong>${e.income ? "+" : ""}${usd(share)}</strong><div>
@@ -551,6 +564,7 @@ function undoSkip() {
 }
 function render() {
   const isExample = g === sample;
+  $("#open-inbox").hidden = isExample;
   const solo = g === personal;
   showStorage();
   $("#ledger").innerHTML = [...books, sample]
@@ -662,5 +676,19 @@ function render() {
     .querySelectorAll("[data-remove]")
     .forEach((b, i) => (b.onclick = () => remove(list[i], i, review)));
 }
+const inbox = createInbox({
+  books,
+  getBook: () => g,
+  escape,
+  usd,
+  onSave(book, entry) {
+    g = book;
+    month = entry.date.slice(0, 7);
+    tab = 0;
+    if (store.enabled) store.save();
+    render();
+    return store.message;
+  },
+});
 render();
 setupOffline(openReceipt, () => edit());

@@ -10,6 +10,7 @@
   <link rel="icon" href="/icon-192.png" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/inbox.css" />
   <header>
     <strong>◩ Cuadra</strong><button id="reset">Load example</button
     ><button id="new">New group</button>
@@ -28,7 +29,10 @@
       accept="image/png,image/jpeg,image/webp"
       aria-label="Choose a fictional screenshot"
     />
-    <p class="tag">LOCAL DEMO &nbsp; / &nbsp; USD</p>
+    <div class="journal-tools">
+      <span class="tag">LOCAL DEMO &nbsp; / &nbsp; USD</span>
+      <button id="open-inbox" aria-haspopup="dialog">AI inbox</button>
+    </div>
     <h1></h1>
     <small id="notice"></small>
     <div id="members"></div>
@@ -67,5 +71,6 @@
       </div>
     </form>
   </dialog>
+  <dialog id="inbox" aria-labelledby="inbox-title"></dialog>
   <script type="module" src="/app.js"></script>
 </html>

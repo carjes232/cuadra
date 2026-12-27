@@ -1,5 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { maxInput, previewImport } from "./web/imports.js";
 import { demo, replay } from "./web/replay.js";
 import { settle } from "./web/engine.js";
 import pkg from "./package.json" with { type: "json" };
@@ -29,5 +31,35 @@ register(
   "demo_review",
   "List unposted suggestions with overlap evidence. Participant indices start at zero.",
   () => ({ people: demo().people, pending: replay() }),
+);
+server.registerTool(
+  "preview_inbox",
+  {
+    description:
+      "Validate a version 1 fictional inbox response. Return draft IDs, signed cents, currency, warnings and possible overlaps. No journal access or writes.",
+    inputSchema: {
+      json: z
+        .string()
+        .max(maxInput)
+        .describe("Version 1 JSON text with documents, up to 64 KB"),
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false,
+    },
+  },
+  async ({ json }) => {
+    try {
+      return {
+        content: [{ type: "text", text: JSON.stringify(previewImport(json)) }],
+      };
+    } catch (error) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: error.message }],
+      };
+    }
+  },
 );
 await server.connect(new StdioServerTransport());

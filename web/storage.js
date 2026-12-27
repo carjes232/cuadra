@@ -25,7 +25,7 @@ export function journalStore(getStorage) {
           state.changedElsewhere();
           return;
         }
-        const data = JSON.stringify({ version: 1, books: state.books });
+        const data = JSON.stringify({ version: 2, books: state.books });
         storage.setItem(storageKey, data);
         snapshot = data;
         state.enabled = true;
