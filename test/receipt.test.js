@@ -71,7 +71,7 @@ test("zero lines and grouped amounts reuse the import rules without currency con
   assert.equal(d.amount, 110325);
   assert.equal(d.zeroItems.length, 1);
   assert.equal(d.ref, "K714");
-  assert.deepEqual(holds(d), ["Unsupported currency"]);
+  assert.deepEqual(holds(d), []);
   assert.throws(
     () => reviewedEntry(d, { currency: "USD" }, personalBook()),
     /USD/,

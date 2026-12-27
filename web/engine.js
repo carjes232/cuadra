@@ -1,18 +1,5 @@
-export function cents(input) {
-  const digits = input
-    .trim()
-    .replace(/^\$\s*/, "")
-    .replace(/^\./, "0.");
-  if (/^[-−]/.test(digits))
-    throw Error("Enter a positive amount and choose Refund for a credit.");
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(digits);
-  if (!match) throw Error("Use dollars and cents, for example 12.50.");
-  if (Number(match[1]) > 99999999) throw Error("Enter at most $99,999,999.99.");
-  const value =
-    Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
-  if (!value) throw Error("Enter more than zero.");
-  return value;
-}
+import { supported } from "./money.js";
+export { cents } from "./money.js";
 function cleanLabel(value) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
 }
@@ -24,6 +11,7 @@ export function possibleRepeat(row, entries, editingIndex) {
   return entries.some(
     (other, index) =>
       index !== editingIndex &&
+      (row.currency ?? "USD") === (other.currency ?? "USD") &&
       other.amount === row.amount &&
       !!other.income === !!row.income &&
       (!other.date || !row.date || other.date === row.date) &&
@@ -47,7 +35,8 @@ export function walletLabels(people, labels) {
     return display.get(key);
   });
 }
-export function group(title, names) {
+export function group(title, names, currency = "USD") {
+  if (!supported(currency)) throw Error("Select a supported group currency.");
   const people = names.map(cleanLabel);
   if (
     !title.trim() ||
@@ -60,6 +49,7 @@ export function group(title, names) {
     );
   return {
     title: title.trim(),
+    currency,
     people,
     wallets: people.map(() => ""),
     entries: [],
@@ -120,7 +110,8 @@ export function allocation(n, { amount, payer, participants, items }) {
   );
   return shares;
 }
-export function settle({ people, wallets, entries }) {
+export function settle({ people, wallets, entries, currency = "USD" }) {
+  if (!supported(currency)) throw Error("Unsupported group currency.");
   const buckets = new Map();
   const balances = people.map((name, i) => {
     const key = wallets[i] ? "w:" + wallets[i] : "p:" + i;
@@ -138,6 +129,8 @@ export function settle({ people, wallets, entries }) {
   });
   let total = 0;
   for (const entry of entries) {
+    if ((entry.currency ?? "USD") !== currency)
+      throw Error("A group can only settle expenses in " + currency + ".");
     const shares = allocation(people.length, entry);
     total += entry.amount;
     balances[entry.payer].paid += entry.amount;

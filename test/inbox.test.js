@@ -114,7 +114,7 @@ test("ambiguous details and contradictory evidence never prefill a date or bypas
   const corrected = { date: "2026-06-07", currency: "USD" };
   const check = (source, changes) =>
     reviewedEntry(source, fields(source, changes), book);
-  assert.throws(() => check(unclear, {}), /USD/);
+  assert.throws(() => check(unclear, {}), /currency/);
   assert.throws(() => check(unclear, { currency: "USD" }), /date/);
   assert.throws(() => check(unclear, corrected), /1\.00/);
   assert.equal(check(unclear, { ...corrected, amount: "9.50" }).amount, 950);

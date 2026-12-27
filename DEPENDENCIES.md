@@ -1,6 +1,6 @@
 # Dependency inventory
 
-Generated from npm lock metadata with `npm run refresh`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. Manual entry and the static server use platform APIs. The receipt reader uses the non-SIMD LSTM WebAssembly build from [tesseract.js-core](https://github.com/naptha/tesseract.js-core) and English data from [tessdata](https://github.com/naptha/tessdata). The English npm wrapper declares MIT. The upstream language data has its own [Apache 2.0 license](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE). The inventory lists npm packages. The reader also contains compiled libraries. Retain the engine and model licenses and bundled library notices when redistributing binaries.
+Generated from npm lock metadata with `npm run refresh`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. Manual entry and the static server use platform APIs. The receipt reader uses the non-SIMD LSTM WebAssembly build from [tesseract.js-core](https://github.com/naptha/tesseract.js-core) and English and Spanish data from [tessdata](https://github.com/naptha/tessdata). The two language packages declare MIT. The upstream language data has its own [Apache 2.0 license](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE). The inventory lists npm packages. The reader also contains compiled libraries. Retain the engine and model licenses and bundled library notices when redistributing binaries.
 
 The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
 
@@ -9,6 +9,7 @@ Package | Version | Declared license | Use
 @hono/node-server | 2.2.0 | MIT | adapter
 @modelcontextprotocol/sdk | 1.32.3 | MIT | adapter
 @tesseract.js-data/eng | 1.0.0 | MIT | receipt reader
+@tesseract.js-data/spa | 1.0.0 | MIT | receipt reader
 accepts | 2.0.0 | MIT | adapter
 ajv | 8.21.0 | MIT | adapter
 ajv-formats | 3.0.1 | MIT | adapter

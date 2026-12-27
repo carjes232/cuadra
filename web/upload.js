@@ -2,9 +2,20 @@ import { canRead, decodeImage, extract, promptText } from "./capture.js";
 import { maxInput, parseImport } from "./imports.js";
 import { readImage, readerReady } from "./reader.js";
 import { parseReceipt } from "./receipt.js";
+import { currencyOptions } from "./money.js";
 
+// Remember the reader language only until reload. A currency hint belongs
+// to one image and is never reused for a replacement.
+let lastLanguage;
 export const uploadPanel = `
   <small>Use fictional receipts only. Your photo stays in this browser.</small>
+  <div id="reader-options" class="inbox-pair">
+    <label>Receipt language
+      <select id="read-language"><option value="eng">English</option><option value="spa" lang="es">Español · Spanish</option></select>
+    </label>
+    <label>Currency if missing<select id="read-currency"><option value="">Ask during review</option>${currencyOptions()}</select></label>
+  </div>
+  <small id="reader-help"></small>
   <input id="scan-file" type="file" hidden accept="image/png,image/jpeg,image/webp">
   <div id="drop-zone">
     <div id="photo-preview" hidden><img alt="Selected receipt"></div>
@@ -14,7 +25,6 @@ export const uploadPanel = `
     </button>
     <small>Drop or paste one PNG, JPEG or WebP<br>Up to 8 MB and 16 megapixels</small>
   </div>
-  <small id="reader-help"></small>
   <div id="scan-controls" hidden>
     <button id="scan">Read with browser AI</button>
     <small id="availability" role="status">Checking for an installed image model…</small>
@@ -73,7 +83,12 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     scan.disabled = ocr.disabled = !image || !!active;
     enter.hidden = !image;
     photo.disabled = enter.disabled = submit.disabled = !!active;
-    $("#scope").disabled = picker.disabled = response.disabled = !!active;
+    $("#scope").disabled =
+      language.disabled =
+      currency.disabled =
+      picker.disabled =
+      response.disabled =
+        !!active;
     $("#inbox-back").textContent = active ? "Stop" : "Back";
   }
   function showError(message) {
@@ -82,6 +97,7 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   }
   async function choose(files) {
     if (active || !files.length) return;
+    if (image) currency.value = "";
     clear();
     controls();
     error.textContent = status.textContent = "";
@@ -127,9 +143,14 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     },
     { signal: lifetime.signal },
   );
-  ocr.hidden = !readerReady;
+  const language = $("#read-language");
+  const currency = $("#read-currency");
+  language.value =
+    lastLanguage ?? (navigator.language?.startsWith("es") ? "spa" : "eng");
+  language.onchange = () => (lastLanguage = language.value);
+  ocr.hidden = $("#reader-options").hidden = !readerReady;
   $("#reader-help").textContent = readerReady
-    ? "For best results, use a clear English receipt with item prices and a printed total."
+    ? "A $ sign can mean several currencies. For whole pesos like $12.500, choose COP before reading."
     : "The local receipt reader is unavailable. Choose a photo for manual entry. For a source checkout, install dependencies and restart.";
   const availability = $("#availability");
   canRead().then((ready) => {
@@ -180,8 +201,8 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     try {
       let drafts;
       if (mode === "receipt") {
-        const text = await readImage(image, signal);
-        drafts = [parseReceipt(text, scope)];
+        const text = await readImage(image, signal, language.value);
+        drafts = [parseReceipt(text, scope, currency.value)];
       } else if (mode === "model") {
         drafts = parseImport(await extract(image, signal), scope);
       } else {

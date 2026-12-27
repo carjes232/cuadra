@@ -2,22 +2,25 @@
 // The page terminates this worker on completion, timeout or cancellation.
 importScripts("/reader-core.js");
 
-self.onmessage = async ({ data: { width, height, pixels } }) => {
+self.onmessage = async ({ data: { width, height, pixels, language } }) => {
   try {
-    const [core, language] = await Promise.all([
+    const code = language === "spa" ? "spa" : "eng";
+    const [core, model] = await Promise.all([
       TesseractCore({
         locateFile: () => "/reader-core.wasm",
         print: () => {},
         printErr: () => {},
       }),
-      fetch("/reader-english.bin").then((response) => {
+      fetch(
+        code === "spa" ? "/reader-spanish.bin" : "/reader-english.bin",
+      ).then((response) => {
         if (!response.ok) throw Error();
         return response.arrayBuffer();
       }),
     ]);
-    core.FS.writeFile("/eng.traineddata", new Uint8Array(language));
+    core.FS.writeFile("/" + code + ".traineddata", new Uint8Array(model));
     const api = new core.TessBaseAPI();
-    if (api.Init("/", "eng", 1) !== 0) throw Error();
+    if (api.Init("/", code, 1) !== 0) throw Error();
     // A photo with uneven background benefits from local contrast. Leave
     // already clean screenshots alone, including faint but uniform scans.
     const uneven = unevenPaper(pixels, width, height);

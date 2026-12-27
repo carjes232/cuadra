@@ -35,7 +35,7 @@ function grayscale(image) {
   return { width, height, pixels };
 }
 
-export async function readImage(file, signal) {
+export async function readImage(file, signal, language = "eng") {
   signal.throwIfAborted();
   const image = await decodeImage(file);
   let input;
@@ -57,7 +57,7 @@ export async function readImage(file, signal) {
       worker.onmessageerror = fail;
       worker.onmessage = ({ data }) =>
         data.failed ? fail() : resolve(data.text);
-      worker.postMessage(input, [input.pixels.buffer]);
+      worker.postMessage({ ...input, language }, [input.pixels.buffer]);
     });
   } finally {
     signal.removeEventListener("abort", abort);

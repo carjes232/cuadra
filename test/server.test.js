@@ -87,6 +87,10 @@ test("only the reader worker can compile Wasm, only fixed local assets are serve
     (await request("/reader-english.bin")).headers.get("content-encoding"),
     "gzip",
   );
+  assert.equal(
+    (await request("/reader-spanish.bin")).headers.get("content-encoding"),
+    "gzip",
+  );
   for (const path of [
     "/node_modules/tesseract.js-core/package.json",
     "/reader-worker.wasm",

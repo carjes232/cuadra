@@ -246,6 +246,16 @@
   border-radius: 4px;
   box-shadow: 0 2px 9px #183d341c;
 }
+#reader-options {
+  margin: 12px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#reader-options select {
+  margin-bottom: 0;
+  font-size: 16px;
+  font-weight: 400;
+}
 #reader-help {
   margin-bottom: 12px;
 }

@@ -411,6 +411,7 @@ button:disabled {
   border-radius: 14px;
   font-variant-numeric: tabular-nums;
 }
+#view-currency,
 #month {
   color: #153c31;
   background: #fcfbf4;
@@ -420,6 +421,19 @@ button:disabled {
   max-width: 100%;
   font-size: 15px;
   font-weight: 600;
+}
+#view-currency {
+  margin-left: auto;
+  width: 210px;
+}
+.other-currencies {
+  color: #c9e1d3;
+  font-size: 14px;
+}
+.other-currencies button {
+  margin-right: 4px;
+  color: #bfeacf;
+  text-decoration: underline;
 }
 #spent {
   display: block;
@@ -486,8 +500,15 @@ main {
   .period {
     font-size: 14px;
   }
+  #view-currency,
   #month {
     width: 100%;
+  }
+  #spent {
+    font-size: clamp(29px, 8vw, 40px);
+  }
+  .numbers > div {
+    flex-basis: 130px;
   }
   .numbers b {
     font-size: 17px;

@@ -7,7 +7,9 @@ import {
   walletLabels,
 } from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
+import { currencyOptions, money } from "./money.js";
 import {
+  budgetKey,
   categories,
   localDate,
   monthly,
@@ -23,7 +25,9 @@ const escape = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
-const usd = (v) => (v < 0 ? "−" : "") + "$" + (Math.abs(v) / 100).toFixed(2);
+const currentCurrency = () =>
+  g === personal ? personal.viewCurrency : g.currency;
+const display = (value) => money(value, currentCurrency());
 const store = journalStore(() => localStorage);
 const books = store.books;
 const personal = books[0];
@@ -119,12 +123,15 @@ $("#storage").onclick = () => {
 $("#new").onclick = () =>
   promptForm(
     "New group",
-    '<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>Include yourself to track your share. You can choose your name in the group.',
+    `<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>Include yourself to track your share. You can choose your name in the group.
+    <label>Group currency<select name="currency">${currencyOptions(currentCurrency())}</select></label>
+    <small>All expenses and suggested payments in this group use this currency. Create another group for a different currency.</small>`,
     "Create group",
     (d) => {
       const next = group(
         d.get("title"),
         d.get("people").replace(/,\s*$/, "").split(","),
+        d.get("currency"),
       );
       next.me = null;
       books.push(next);
@@ -224,7 +231,7 @@ function remove(entry, index, review) {
   $("#details").innerHTML =
     escape(e.label) +
     " · " +
-    usd(e.amount) +
+    money(e.amount, e.currency ?? currentCurrency()) +
     source(e) +
     (review
       ? "<p>" + escape(e.reason) + "</p>You can undo this skip in Review."
@@ -260,6 +267,8 @@ function edit(entry, index, candidate = false, image = null) {
   let target = g;
   const linked = books.slice(1).filter((book) => book.me !== null);
   const solo = g === personal;
+  const currency = entry?.currency ?? currentCurrency();
+  const selectedCurrency = () => form.elements.currency?.value ?? currency;
   const e = candidate
     ? reviewDraft(entry, g.entries, pending)
     : (entry ?? {
@@ -285,9 +294,10 @@ function edit(entry, index, candidate = false, image = null) {
  ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" name="verified" aria-describedby="reason" required> I checked the warning and want to post this item.</label>' : ""}
  <label>Description<input required name="label" value="${escape(e.label)}"></label>
  <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option>${solo ? '<option value="income" ' + (e.income ? "selected" : "") + ">Income</option>" : ""}</select></label>
- <label>Amount in USD<input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
+ ${solo && !entry ? `<label>Currency<select name="currency">${currencyOptions(currency)}</select></label>` : ""}
+ <label><span id="amount-label">Amount in ${currency}</span><input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
- ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
+ ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${book.currency} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
  <div id="sharing">${sharingFields(g, e)}</div>
  <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
  ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
@@ -315,6 +325,7 @@ function edit(entry, index, candidate = false, image = null) {
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
       if (solo) month = row.date.slice(0, 7);
+      if (solo || target.me != null) personal.viewCurrency = row.currency;
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
         return rowTarget(index, candidate ? pending.length : g.entries.length);
@@ -361,7 +372,14 @@ function edit(entry, index, candidate = false, image = null) {
     form.elements.separate.required = show;
     form.elements.separate.checked = false;
   }
-  function read(d, value = cents(d.get("amount"))) {
+  function read(d, value = cents(d.get("amount"), selectedCurrency())) {
+    const code = selectedCurrency();
+    if (target !== personal && target.currency !== code)
+      throw Error(
+        "This group uses " +
+          target.currency +
+          ". Choose a matching group or Only me.",
+      );
     if (target !== personal && !d.get("payer"))
       throw Error("Choose who paid or received the refund.");
     if (g !== sample && !validDate(d.get("date")))
@@ -369,6 +387,7 @@ function edit(entry, index, candidate = false, image = null) {
     const income = d.get("sign") === "income";
     return {
       ...e,
+      currency: code,
       ...(g === sample
         ? {}
         : { date: d.get("date"), category: d.get("category"), income }),
@@ -380,6 +399,7 @@ function edit(entry, index, candidate = false, image = null) {
   }
   form.oninput = (event) => {
     if (event?.target === form.elements.separate) return;
+    $("#amount-label").textContent = "Amount in " + selectedCurrency();
     if ($("#dest")) {
       const income = form.elements.sign.value === "income";
       $("#dest").hidden = income;
@@ -407,7 +427,7 @@ function edit(entry, index, candidate = false, image = null) {
     }
     let value;
     try {
-      value = cents(input.value);
+      value = cents(input.value, selectedCurrency());
     } catch (err) {
       input.setCustomValidity(err.message);
       input.setAttribute("aria-invalid", "true");
@@ -424,13 +444,13 @@ function edit(entry, index, candidate = false, image = null) {
       $("#preview").textContent =
         target === personal
           ? (row.income ? "Income " : row.amount < 0 ? "Refund " : "Expense ") +
-            usd(Math.abs(row.amount))
+            money(Math.abs(row.amount), row.currency)
           : (target !== g
               ? "This entry will move to " + target.title + ". "
               : "") +
             target.people[row.payer] +
             (row.amount < 0 ? " received " : " paid ") +
-            usd(Math.abs(row.amount)) +
+            money(Math.abs(row.amount), row.currency) +
             " · " +
             split(row, target);
       showRepeat(isRepeat(row));
@@ -443,7 +463,7 @@ function edit(entry, index, candidate = false, image = null) {
 function split(e, book = g) {
   const shares = allocation(book.people.length, e);
   return e.participants
-    .map((i) => book.people[i] + " " + usd(shares[i]))
+    .map((i) => book.people[i] + " " + money(shares[i], book.currency))
     .join(" · ");
 }
 function addButtons() {
@@ -471,41 +491,44 @@ $("#picker").onchange = (event) => {
   openReceipt(file);
 };
 function editBudget() {
-  const current = personal.budgets[month];
+  const key = budgetKey(month, personal.viewCurrency);
+  const current = personal.budgets[key];
   promptForm(
     "Monthly budget",
     `
-    <label>Spending limit for ${month} in USD<input name="limit" inputmode="decimal" placeholder="0.00" value="${current ? (current / 100).toFixed(2) : ""}"></label>
+    <label>Spending limit for ${month} in ${personal.viewCurrency}<input name="limit" inputmode="decimal" placeholder="0.00" value="${current ? (current / 100).toFixed(2) : ""}"></label>
     This uses your own share after refunds. Leave blank to remove the limit for this month.`,
     "Save budget",
     (data) => {
       const value = data.get("limit").trim();
-      if (value) personal.budgets[month] = cents(value);
-      else delete personal.budgets[month];
+      if (value) personal.budgets[key] = cents(value, personal.viewCurrency);
+      else delete personal.budgets[key];
       return "#budget";
     },
   );
 }
 function personalView(panel) {
-  const { spent, income, paid, activity, categories } = monthly(books, month);
-  const limit = personal.budgets[month];
+  const { spent, income, paid, activity, categories, otherCurrencies } =
+    monthly(books, month, personal.viewCurrency);
+  const limit = personal.budgets[budgetKey(month, personal.viewCurrency)];
   const totals = [...categories].sort((a, b) => b[1] - a[1]);
   panel.innerHTML = `
    ${addButtons()}
    <div class="overview">
-    <div class="period"><b>My share of expenses</b><input aria-label="Month" id="month" type="month" value="${month}"></div>
-    <strong id="spent">${usd(spent)}</strong>
+    <div class="period"><b>My share of expenses</b><select aria-label="View currency" id="view-currency">${currencyOptions(personal.viewCurrency)}</select><input aria-label="Month" id="month" type="month" value="${month}"></div>
+    <strong id="spent">${display(spent)}</strong>
+    ${otherCurrencies.size ? `<div class="other-currencies">Also this month ${[...otherCurrencies].map((code) => `<button data-currency="${code}">${code}</button>`).join("")}</div>` : ""}
     <div class="budget">${
       limit
-        ? `<span>${usd(Math.abs(limit - spent))} ${spent > limit ? "over" : "left"} · ${usd(limit)} budget</span>
+        ? `<span>${display(Math.abs(limit - spent))} ${spent > limit ? "over" : "left"} · ${display(limit)} budget</span>
     <progress aria-label="Budget used" max="${limit}" value="${Math.max(0, Math.min(spent, limit))}"></progress>`
         : ""
     }
     <button id="budget">${limit ? "Edit budget" : "Set monthly budget"}</button></div>
-    <div class="numbers"><div>Paid by me <b id="paid">${usd(paid)}</b></div><div>Income <b id="income">${usd(income)}</b></div></div>
+    <div class="numbers"><div>Paid by me <b id="paid">${display(paid)}</b></div><div>Income <b id="income">${display(income)}</b></div></div>
    </div>
-   <small>Spending includes your share of linked groups. Paid by me includes money you covered for others. Refunds reduce both where applicable.</small>
-   ${totals.length ? '<h2>By category</h2><div class="categories">' + totals.map(([c, v]) => "<span>" + escape(c) + " <b>" + usd(v) + "</b></span>").join("") + "</div>" : ""}
+   <small>Showing ${personal.viewCurrency} only, including your share of linked groups. Switching currency filters entries without converting amounts. Paid by me includes money you covered for others.</small>
+   ${totals.length ? '<h2>By category</h2><div class="categories">' + totals.map(([c, v]) => "<span>" + escape(c) + " <b>" + display(v) + "</b></span>").join("") + "</div>" : ""}
    <h2>Activity</h2>
    ${
      activity.length
@@ -514,8 +537,8 @@ function personalView(panel) {
              ({ entry: e, book, share, paid, index }, i) => `
     <article><div><b>${escape(e.label)}</b>${source(e)}
       <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
-      ${book !== personal ? "<small>" + escape(book.title) + " · My share " + usd(share) + " · I paid " + usd(paid) + "</small>" : ""}
-    </div><strong>${e.income ? "+" : ""}${usd(share)}</strong><div>
+      ${book !== personal ? "<small>" + escape(book.title) + " · My share " + display(share) + " · I paid " + display(paid) + "</small>" : ""}
+    </div><strong>${e.income ? "+" : ""}${display(share)}</strong><div>
     ${
       book === personal
         ? `<button data-edit="${index}">Edit</button><button data-remove="${index}">Remove</button>`
@@ -524,7 +547,7 @@ function personalView(panel) {
     </div></article>`,
            )
            .join("")
-       : "<p>No entries this month. Start with a personal expense or income. For a shared cost, create a group and choose who you are.</p>"
+       : `<p>No ${personal.viewCurrency} entries this month. Start with a personal expense or income. For a shared cost, create a group and choose who you are.</p>`
    }`;
   $("#month").onchange = (event) => {
     const value = event.target.value;
@@ -532,6 +555,16 @@ function personalView(panel) {
     personalView(panel);
     $("#month").focus();
   };
+  function showCurrency(code) {
+    personal.viewCurrency = code;
+    if (store.enabled) store.save();
+    render();
+    $("#view-currency").focus({ preventScroll: true });
+  }
+  $("#view-currency").onchange = (event) => showCurrency(event.target.value);
+  panel
+    .querySelectorAll("[data-currency]")
+    .forEach((b) => (b.onclick = () => showCurrency(b.dataset.currency)));
   $("#budget").onclick = editBudget;
   photoControls();
   panel
@@ -569,11 +602,12 @@ function render() {
   const isExample = g === sample;
   $("#open-inbox").hidden = isExample;
   const solo = g === personal;
+  $("#currency-tag").textContent = "LOCAL DEMO · " + currentCurrency();
   showStorage();
   $("#ledger").innerHTML = [...books, sample]
     .map(
       (book, i) =>
-        `<option value="${i}" ${g === book ? "selected" : ""}>${book === sample ? "Example" : (i ? "Group " + i + " · " : "") + escape(book.title)}</option>`,
+        `<option value="${i}" ${g === book ? "selected" : ""}>${book === sample ? "Example" : (i ? "Group " + i + " · " + book.currency + " · " : "") + escape(book.title)}</option>`,
     )
     .join("");
   $("h1").textContent = g.title;
@@ -633,14 +667,14 @@ function render() {
       (transfers
         .map(
           (t) =>
-            `<article><b>${escape(t.from)} → ${escape(t.to)}</b><strong>${usd(t.amount)}</strong></article>`,
+            `<article><b>${escape(t.from)} → ${escape(t.to)}</b><strong>${display(t.amount)}</strong></article>`,
         )
         .join("") || "All settled.") +
       "<h2>How it adds up</h2>Paid minus share gives the balance. A positive balance means money back." +
       rows
         .map(
           (r) =>
-            `<article><div><b>${escape(r.name)}</b><small>${r.members[0] === r.name ? "" : escape(r.members.join(", ")) + " · "}Paid ${usd(r.paid)} · Share ${usd(r.share)}</small></div><strong>${r.net > 0 ? "+" : ""}${usd(r.net)}</strong></article>`,
+            `<article><div><b>${escape(r.name)}</b><small>${r.members[0] === r.name ? "" : escape(r.members.join(", ")) + " · "}Paid ${display(r.paid)} · Share ${display(r.share)}</small></div><strong>${r.net > 0 ? "+" : ""}${display(r.net)}</strong></article>`,
         )
         .join("");
     return;
@@ -660,7 +694,7 @@ function render() {
     (review
       ? `<div class="actions"><h2>Offline replay</h2>${skipped.length ? '<button id="undo">Undo skip · ' + skipped.at(-1) + "</button>" : ""}</div><p>Two overlapping synthetic screenshots. These suggestions are scripted. No live extraction. Check each split before posting.</p>
  <details ${expanded ? "open" : ""}><summary>Compare screenshots</summary><img src="/A.svg" alt="View A with bakery and morning metro"><img src="/B.svg" alt="View B repeats morning metro and includes four later items"></details>${pending.length ? "" : "<p>Nothing waiting for review.</p>"}`
-      : `<div class="actions"><h2>Net total &nbsp; ${usd(total)}</h2>${addButtons()}</div>${list.length ? "" : "Add your first expense."}`) +
+      : `<div class="actions"><h2>Net total &nbsp; ${display(total)}</h2>${addButtons()}</div>${list.length ? "" : "Add your first expense."}`) +
     list
       .map(
         (
@@ -669,7 +703,7 @@ function render() {
         ) => `<article><div id="row-${i}"><b>${escape(e.label)}</b>${source(e)}
  ${e.date ? "<small>" + e.date + " · " + escape(e.category) + "</small>" : ""}
  <small>${review ? escape(reviewDraft(e, g.entries, pending).reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
- <strong>${usd(e.amount)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
+ <strong>${display(e.amount)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
       )
       .join("");
   if (!review) photoControls();
@@ -686,9 +720,10 @@ const inbox = createInbox({
   getBook: () => g,
   openManual: (file) => edit(undefined, undefined, false, file),
   escape,
-  usd,
   onSave(book, entry) {
     g = book;
+    if (book === personal || book.me !== null)
+      personal.viewCurrency = entry.currency;
     month = entry.date.slice(0, 7);
     tab = 0;
     if (store.enabled) store.save();

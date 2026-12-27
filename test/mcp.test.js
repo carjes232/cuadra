@@ -46,6 +46,14 @@ test("stdio handshake, read-only discovery and inbox preview", async () => {
       await call("preview_inbox", { json }),
       previewImport(json),
     );
+    const mixed = structuredClone(example);
+    mixed.documents[0].currency = "EUR";
+    const [receipt] = await call("preview_inbox", {
+      json: JSON.stringify(mixed),
+    });
+    assert.equal(receipt.currency, "EUR");
+    assert.deepEqual(receipt.holds, []);
+    assert.deepEqual(receipt.possibleMatches, []);
     const bad = await client.callTool({
       name: "preview_inbox",
       arguments: { json: '{"approve":true}' },

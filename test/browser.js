@@ -338,7 +338,7 @@ try {
   );
   await draft("Dinner", "120.001");
   await amount.press("Enter");
-  await assertDialog("Use dollars and cents");
+  await assertDialog("Use an amount like");
   assert.ok(
     await page.locator("#amount-error").evaluate((el) => {
       const box = el.getBoundingClientRect();

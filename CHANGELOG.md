@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0
+
+- Read English or Spanish receipts offline. Check dates, comma decimals, discounts and whole Colombian peso amounts against the photo.
+- Keep personal spending, income and budgets separate for each currency. Each group settles in its own fixed currency. No exchange rates or currency conversion.
+- Open saved version 1 and 2 journals as USD. The next save uses version 3. Close older tabs before updating. Earlier releases cannot open a version 3 journal.
+
 ## 0.4.0
 
 - Choose, drop, paste or share a fictional receipt image. Read it locally with the installed English text reader, compare the proposed items with the photo and confirm before posting.

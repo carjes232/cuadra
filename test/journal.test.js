@@ -21,6 +21,7 @@ function books() {
     category: "Food",
     date: "2026-04-30",
     amount: 9000,
+    currency: "USD",
     participants: [0, 1, 2],
     income: false,
   };

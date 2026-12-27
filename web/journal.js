@@ -1,4 +1,5 @@
 import { allocation, group, settle, walletLabels } from "./engine.js";
+import { supported } from "./money.js";
 
 export const categories = [
   "Other",
@@ -11,8 +12,10 @@ export const categories = [
   "Leisure",
 ];
 export const storageKey = "cuadra.journal";
+export const budgetKey = (month, currency) => month + ":" + currency;
 export const personalBook = () => ({
   title: "My spending",
+  viewCurrency: "USD",
   people: ["Me"],
   wallets: [""],
   me: 0,
@@ -39,8 +42,11 @@ export function validDate(value) {
 }
 
 // A group row belongs to exactly one book. Personal totals are projections, never copies.
-export function monthly(books, month) {
+export function monthly(books, month, currency = "USD") {
+  if (!supported(currency)) throw Error("Select a supported currency.");
   const result = {
+    currency,
+    otherCurrencies: new Set(),
     spent: 0,
     paid: 0,
     income: 0,
@@ -54,6 +60,11 @@ export function monthly(books, month) {
       const share = allocation(book.people.length, entry)[book.me];
       const paid = entry.payer === book.me ? entry.amount : 0;
       if (!share && !paid) return;
+      const code = entry.currency ?? "USD";
+      if (code !== currency) {
+        result.otherCurrencies.add(code);
+        return;
+      }
       if (entry.income) result.income += entry.amount;
       else {
         result.spent += share;
@@ -80,12 +91,24 @@ function requireValid(condition) {
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    [1, 2].includes(saved.version) &&
+    [1, 2, 3].includes(saved.version) &&
       Array.isArray(saved.books) &&
       saved.books.length,
   );
+  const legacy = saved.version < 3;
+  function readCurrency(code) {
+    if (legacy) {
+      requireValid(code === undefined || code === "USD");
+      return "USD";
+    }
+    requireValid(supported(code));
+    return code;
+  }
   return saved.books.map((raw, index) => {
-    const book = index === 0 ? personalBook() : group(raw.title, raw.people);
+    const book =
+      index === 0
+        ? personalBook()
+        : group(raw.title, raw.people, readCurrency(raw.currency));
     requireValid(
       Array.isArray(raw.wallets) && raw.wallets.length === book.people.length,
     );
@@ -105,14 +128,18 @@ export function restore(text) {
           raw.people[0] === "Me" &&
           raw.wallets[0] === "",
       );
-      for (const [month, limit] of Object.entries(raw.budgets ?? {})) {
+      book.viewCurrency = readCurrency(raw.viewCurrency);
+      for (const [key, limit] of Object.entries(raw.budgets ?? {})) {
+        const [month, code] = legacy ? [key, "USD"] : key.split(":");
         requireValid(
-          validDate(month + "-01") &&
+          supported(code) &&
+            (legacy || key === budgetKey(month, code)) &&
+            validDate(month + "-01") &&
             Number.isSafeInteger(limit) &&
             limit > 0 &&
             limit <= 9999999999,
         );
-        book.budgets[month] = limit;
+        book.budgets[budgetKey(month, code)] = limit;
       }
     }
     book.entries = raw.entries.map(
@@ -123,6 +150,7 @@ export function restore(text) {
         participants,
         date,
         category,
+        currency,
         income,
         origins,
         items,
@@ -138,6 +166,7 @@ export function restore(text) {
             (!income || (index === 0 && amount > 0)),
         );
         const entry = {
+          currency: readCurrency(currency),
           label,
           amount,
           payer,
@@ -148,7 +177,7 @@ export function restore(text) {
         };
         if (origins !== undefined) {
           requireValid(
-            saved.version === 2 &&
+            saved.version >= 2 &&
               Array.isArray(origins) &&
               origins.length &&
               origins.length <= 2,
@@ -194,10 +223,11 @@ export function restore(text) {
           }));
         }
         requireValid(entry.origins?.[0].kind !== "receipt" || entry.items);
+        if (!index) allocation(1, entry);
         return entry;
       },
     );
-    settle(book);
+    if (index) settle(book);
     return book;
   });
 }

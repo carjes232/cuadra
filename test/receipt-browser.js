@@ -12,6 +12,7 @@ try {
     channel: process.env.BROWSER_CHANNEL || undefined,
   });
   const context = await browser.newContext({
+    locale: "en-US",
     viewport: { width: 320, height: 568 },
   });
   const errors = [];

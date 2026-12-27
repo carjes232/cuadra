@@ -1,5 +1,6 @@
 import { allocation, group, settle } from "./engine.js";
 import { categories, personalBook } from "./journal.js";
+import { currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
 import { example } from "./inbox-example.js";
 import {
@@ -11,19 +12,11 @@ import {
   reviewPlan,
 } from "./imports.js";
 
-const decimal = (n) => (n / 100).toFixed(2);
 const ref = (source) =>
   [source.ref || "No reference", source.time].filter(Boolean).join(" · ");
 const visible = (rows) => rows.filter((d) => !d.dismissed);
 
-export function createInbox({
-  books,
-  getBook,
-  onSave,
-  openManual,
-  escape,
-  usd,
-}) {
+export function createInbox({ books, getBook, onSave, openManual, escape }) {
   const dialog = document.querySelector("#inbox");
   const open = document.querySelector("#open-inbox");
   const $ = (selector) => dialog.querySelector(selector);
@@ -73,7 +66,7 @@ export function createInbox({
       ? `
       <div class="inbox-highlight"><strong>Offline replay · Fictional dinner</strong>
       <small>Try linking the $54 receipt to the posted charge. Pick Me as payer and keep the packed lunch for yourself. Closing ends this practice session.</small>
-      ${entries.map((e) => `<p>${escape(e.label)} · ${usd(e.amount)} recorded once · My share ${usd(allocation(3, e)[0])}</p>`).join("")}</div>`
+      ${entries.map((e) => `<p>${escape(e.label)} · ${money(e.amount, e.currency)} recorded once · My share ${money(allocation(3, e)[0], e.currency)}</p>`).join("")}</div>`
       : `<small>Review before posting. Use fictional details only. Drafts and their images stay in this tab until you clear them or reload.</small>`;
     view(
       sample ? "Practice inbox" : "AI inbox",
@@ -199,8 +192,9 @@ export function createInbox({
             ? "This reference is already in " +
               already.book.title +
               ". Skip this draft to avoid counting it twice."
-            : source.currency && source.currency !== "USD"
-              ? "Only USD can be recorded in this preview."
+            : source.currency && !supported(source.currency)
+              ? source.currency +
+                " is not supported in this preview. Cuadra does not convert amounts."
               : "";
     const info = sample
       ? "Offline replay"
@@ -220,14 +214,14 @@ export function createInbox({
           : ""
         : "expense";
     const form = `
-      ${!sample && !editing ? `<label>Record in<select id="target">${targets.map((b, i) => opt(i, (i ? "Group " + i + " · " : "") + b.title, b === book)).join("")}</select></label>` : ""}
+      ${!sample && !editing ? `<label>Record in<select id="target">${targets.map((b, i) => opt(i, (i ? "Group " + i + " · " + b.currency + " · " : "") + b.title, b === book)).join("")}</select></label>` : ""}
       <label>Description<input id="description" value="${escape(source.label)}" maxlength="120"></label>
       ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
         <label>Date<input type="date" id="transaction-date" value="${source.date ?? ""}"></label>
         <label>Category<select id="category">${categories.map((c) => opt(c, c, editing?.category === c)).join("")}</select></label>
         <label>Total (positive)<input inputmode="decimal" id="total" value="${decimal(Math.abs(source.amount))}"></label>
-        <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${opt("USD", "USD")}</select></label>
+        <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${currencyOptions(source.currency)}</select></label>
       </div>
       ${credit ? "<small>Check what this credit means. Skip transfers between accounts and repayments. Recording a credit does not settle a debt.</small>" : ""}
       <div id="assignment"></div>
@@ -248,6 +242,7 @@ export function createInbox({
           <div class="tag">${info}</div>
           <h3>${escape(source.label || "Missing merchant")}</h3>
           <b>${escape(source.amountText)} · ${escape(source.currency || "Unknown currency")}</b>
+          ${source.chosenCurrency ? "<small>You chose this currency. Check it against the original.</small>" : ""}
           <small>${escape(source.dateText || "No date")} · ${escape(ref(source))}</small>
           <small>${escape(source.scope)} · ${source.items ? "Receipt" : source.status}</small>
           ${!sample && !editing ? "<small>Confirming keeps the account nickname and reference with the entry.</small>" : ""}
@@ -393,15 +388,16 @@ export function createInbox({
       try {
         const proposal = plan();
         const { entry, posted, matches, links, copiesOnly } = proposal;
+        const display = (value) => money(value, entry.currency);
         const shares = allocation(book.people.length, entry);
         const share = book.me === null ? null : shares[book.me];
         const paid = book.me === entry.payer ? entry.amount : 0;
         preview.innerHTML = entry.income
-          ? `Income · ${usd(entry.amount)}`
+          ? `Income · ${display(entry.amount)}`
           : `
-          <b>${share === null ? "Split preview" : "My share " + usd(share) + " · " + (credit ? "I received " : "I paid ") + usd(credit ? -paid : paid)}</b>
-          ${book !== targets[0] ? `<small>${book.people.map((name, i) => escape(name) + " " + usd(shares[i])).join(" · ")}</small>` : ""}
-          ${share !== null && paid !== share ? `<small>${paid > share ? "Owed to me " : "I owe "}${usd(Math.abs(paid - share))} on this entry, before shared wallets.</small>` : ""}`;
+          <b>${share === null ? "Split preview" : "My share " + display(share) + " · " + (credit ? "I received " : "I paid ") + display(credit ? -paid : paid)}</b>
+          ${book !== targets[0] ? `<small>${book.people.map((name, i) => escape(name) + " " + display(shares[i])).join(" · ")}</small>` : ""}
+          ${share !== null && paid !== share ? `<small>${paid > share ? "Owed to me " : "I owe "}${display(Math.abs(paid - share))} on this entry, before shared wallets.</small>` : ""}`;
         if ((posted.length || matches.length) && !$("#choice")) {
           decisions.innerHTML = `<label>${posted.length ? "Possible duplicate in " + escape(posted[0].book.title) : "Possible duplicate in your drafts"}
           <select id="choice">${opt("", "Check matching purchase")}
@@ -432,8 +428,12 @@ export function createInbox({
       if ($("#checked-photo") && !$("#checked-photo").checked) return;
       try {
         ({ entry, link } = resolveReview(plan(), $("#choice")?.value));
-        const entries = book.entries.filter((e) => e !== editing).concat(entry);
-        settle({ ...book, entries });
+        if (book !== targets[0]) {
+          const entries = book.entries
+            .filter((e) => e !== editing)
+            .concat(entry);
+          settle({ ...book, entries });
+        }
       } catch (err) {
         $("#shares").textContent = err.message;
         $("#post").disabled = true;
@@ -472,10 +472,10 @@ export function createInbox({
           via: "Confirmed journal entry",
           status: entry.items ? "total" : "posted",
           amount: entry.income ? -entry.amount : entry.amount,
-          amountText: usd(entry.amount),
+          amountText: decimal(entry.amount),
           date: entry.date,
           dateText: entry.date,
-          currency: "USD",
+          currency: entry.currency,
         },
         entry,
         book,

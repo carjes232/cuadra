@@ -7,6 +7,7 @@ const files = new Map(
     "app.js",
     "style.css",
     "engine.js",
+    "money.js",
     "replay.js",
     "journal.js",
     "storage.js",
@@ -41,6 +42,8 @@ const tools = {
   "/reader-core.wasm": "tesseract.js-core/tesseract-core-lstm.wasm",
   "/reader-english.bin":
     "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+  "/reader-spanish.bin":
+    "@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz",
 };
 const installed = (path) => new URL("./node_modules/" + path, import.meta.url);
 const ready = Object.values(tools).every((path) => existsSync(installed(path)));
@@ -68,7 +71,7 @@ export const server = createServer((req, res) => {
   const [resource] = req.url.split("?");
   const path = resource === "/" ? "/index.html" : resource;
   if (!files.has(path)) return res.writeHead(404).end();
-  if (path === "/reader-english.bin") res.setHeader("Content-Encoding", "gzip");
+  if (path.endsWith(".bin")) res.setHeader("Content-Encoding", "gzip");
   const reader = path === "/reader-worker.js";
   res.writeHead(200, {
     "Content-Type":

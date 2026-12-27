@@ -3,6 +3,7 @@
 // are supplied in Cuadra, never by the document.
 import { cents, allocation } from "./engine.js";
 import { validDate, categories } from "./journal.js";
+import { normalizeDigits, supported } from "./money.js";
 
 export const maxInput = 65536;
 const normalize = (value) =>
@@ -31,26 +32,35 @@ function field(value, name, length = 120) {
   );
   return value.trim();
 }
-export function signedCents(value) {
+export function signedCents(value, currency) {
   const raw = value.trim().replace(/^−/, "-");
-  return raw.startsWith("-") ? -cents(raw.slice(1)) : cents(raw);
+  return raw.startsWith("-")
+    ? -cents(raw.slice(1), currency)
+    : cents(raw, currency);
 }
-// Keep the printed evidence unchanged. Only normalize separators when the
-// two decimal digits make their role clear. Never infer a currency from them.
-export function printedCents(amountText, allowZero) {
+// Keep the original print as evidence. A symbol may corroborate a document
+// currency, but a dollar sign alone never selects one.
+export function printedCents(amountText, allowZero, currency) {
+  for (const [symbol, code] of [
+    ["€", "EUR"],
+    ["£", "GBP"],
+    ["S/", "PEN"],
+    ["R$", "BRL"],
+  ])
+    check(
+      !amountText.includes(symbol) || currency === code,
+      "Check the printed currency.",
+    );
   const raw = amountText
-    .replace(/\s*(credit|debit)$/i, "")
+    .replace(/\s*(credit|debit|crédito|débito)$/i, "")
+    .replace(/^(?:([-−]?)\s*(?:[€£]|S\/|R\$)\s*)|(?:\s*[€£])$/, "$1")
     .replace(/^\$[-−]/, "-$");
   const prefix = /^[-−]?(?:\$\s*)?/.exec(raw)[0];
-  let digits = raw.slice(prefix.length);
-  if (/^\d{1,3}(?:,\d{3})+\.\d{2}$/.test(digits))
-    digits = digits.replaceAll(",", "");
-  else if (/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{2}$/.test(digits))
-    digits = digits.replaceAll(".", "").replace(",", ".");
+  const digits = normalizeDigits(raw.slice(prefix.length), currency);
   if (allowZero && /^0+(?:\.0{1,2})?$/.test(digits)) return 0;
   return signedCents(prefix + digits);
 }
-function parseLine(row, receipt) {
+function parseLine(row, receipt, currency) {
   exact(row, ["label", "amountText", "cents", "status", "time", "ref"]);
   const label = field(row.label, "the description");
   const amountText = field(row.amountText, "the printed amount", 48);
@@ -75,12 +85,12 @@ function parseLine(row, receipt) {
   );
   // Allow a credit printed as an unsigned number. Reject contradictory signs,
   // rounded values and mismatched digit strings before adding anything.
-  const amount = printedCents(amountText, item);
+  const amount = printedCents(amountText, item, currency);
   check(
     Math.abs(amount) === Math.abs(row.cents) &&
       !(amount < 0 && row.cents > 0) &&
-      !(/credit$/i.test(amountText) && row.cents > 0) &&
-      !(/debit$/i.test(amountText) && row.cents < 0),
+      !(/(?:credit|crédito)$/i.test(amountText) && row.cents > 0) &&
+      !(/(?:debit|débito)$/i.test(amountText) && row.cents < 0),
     "The printed amount and signed cents disagree. Check the source.",
   );
   return {
@@ -162,7 +172,7 @@ export function parseImport(text, account = "Card 1") {
     );
     const rows = doc.rows.map((row, i) => {
       try {
-        return parseLine(row, receipt);
+        return parseLine(row, receipt, doc.currency);
       } catch (err) {
         throw Error("Document " + id + ", row " + (i + 1) + ". " + err.message);
       }
@@ -207,7 +217,7 @@ export function holds(draft) {
   if (!draft.label) reasons.push("Missing merchant");
   if (!draft.date) reasons.push("Check date");
   if (!draft.currency) reasons.push("Check currency");
-  else if (draft.currency !== "USD") reasons.push("Unsupported currency");
+  else if (!supported(draft.currency)) reasons.push("Unsupported currency");
   if (
     draft.items &&
     draft.items.reduce((sum, r) => sum + r.amount, 0) !== draft.amount
@@ -247,8 +257,8 @@ export function sameCharge(a, b) {
   return (
     !!a.date &&
     a.date === b.date &&
-    a.currency === "USD" &&
-    b.currency === "USD" &&
+    supported(a.currency) &&
+    a.currency === b.currency &&
     a.amount === b.amount &&
     !!a.label &&
     normalize(a.label) === normalize(b.label)
@@ -275,7 +285,7 @@ export function findPosted(draft, books, except) {
         sameCharge(draft, {
           ...entry,
           amount: entry.income ? -entry.amount : entry.amount,
-          currency: "USD",
+          currency: entry.currency ?? "USD",
         })
       )
         matches.push({ book, entry, exact: !!exact });
@@ -292,9 +302,18 @@ export function reviewedEntry(source, fields, book, personal) {
     "Check that this transaction has posted.",
   );
   check(
-    (!source.currency || source.currency === "USD") &&
-      fields.currency === "USD",
-    "Confirm USD. Other currencies need conversion outside this preview.",
+    supported(fields.currency),
+    "Choose the currency printed on the document.",
+  );
+  check(
+    !source.currency || source.currency === fields.currency,
+    "The printed currency cannot be changed to " + fields.currency + ".",
+  );
+  check(
+    !book.currency || book.currency === fields.currency,
+    "This group uses " +
+      book.currency +
+      ". Choose My spending or a matching group. No conversion is applied.",
   );
   check(validDate(fields.date), "Choose a valid date from the source.");
   check(categories.includes(fields.category), "Choose a category.");
@@ -330,7 +349,8 @@ export function reviewedEntry(source, fields, book, personal) {
     label,
     date: fields.date,
     category: fields.category,
-    amount: sign * cents(fields.amount),
+    currency: fields.currency,
+    amount: sign * cents(fields.amount, fields.currency),
     income: fields.type === "income",
     payer: fields.payer,
     participants: fields.participants,
@@ -346,7 +366,7 @@ export function reviewedEntry(source, fields, book, personal) {
   if (source.items) {
     entry.items = fields.items.map((row) => ({
       label: field(row.label, "each item"),
-      amount: signedCents(row.amount),
+      amount: signedCents(row.amount, fields.currency),
       participants: row.participants,
     }));
     entry.participants = [
@@ -390,7 +410,7 @@ export function reviewPlan(source, fields, book, books, queue, editing) {
     ...source,
     origin: entry.origins[0],
     date: entry.date,
-    currency: "USD",
+    currency: entry.currency,
     label: entry.label,
     amount: entry.income ? -entry.amount : entry.amount,
   };
