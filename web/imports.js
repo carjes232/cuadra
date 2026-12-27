@@ -1,7 +1,7 @@
 // Input is untrusted, including responses produced by a browser model.
 // Only printed observations cross this boundary. People, accounts and approvals
 // are supplied in Cuadra, never by the document.
-import { cents, allocation } from "./engine.js";
+import { cents, settlementFor } from "./engine.js";
 import { validDate, categories } from "./journal.js";
 import { normalizeDigits, supported } from "./money.js";
 
@@ -310,10 +310,10 @@ export function reviewedEntry(source, fields, book, personal) {
     "The printed currency cannot be changed to " + fields.currency + ".",
   );
   check(
-    !book.currency || book.currency === fields.currency,
+    !book.currency || book.currency === fields.currency || book.travel === true,
     "This group uses " +
       book.currency +
-      ". Choose My spending or a matching group. No conversion is applied.",
+      ". Choose My spending, a matching group or a travel group.",
   );
   check(validDate(fields.date), "Choose a valid date from the source.");
   check(categories.includes(fields.category), "Choose a category.");
@@ -350,6 +350,7 @@ export function reviewedEntry(source, fields, book, personal) {
     date: fields.date,
     category: fields.category,
     currency: fields.currency,
+    ...(fields.exchange === undefined ? {} : { exchange: fields.exchange }),
     amount: sign * cents(fields.amount, fields.currency),
     income: fields.type === "income",
     payer: fields.payer,
@@ -385,7 +386,7 @@ export function reviewedEntry(source, fields, book, personal) {
     Number.isInteger(entry.payer),
     "Choose who paid or received the money.",
   );
-  allocation(book.people.length, entry);
+  settlementFor(book, entry);
   return entry;
 }
 

@@ -1,4 +1,5 @@
-import { allocation, group, settle } from "./engine.js";
+import { allocation, group, settle, settlementFor } from "./engine.js";
+import { rateInput } from "./rate-input.js";
 import { categories, personalBook } from "./journal.js";
 import { currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
@@ -194,7 +195,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
               ". Skip this draft to avoid counting it twice."
             : source.currency && !supported(source.currency)
               ? source.currency +
-                " is not supported in this preview. Cuadra does not convert amounts."
+                " is not supported in this preview, including travel groups."
               : "";
     const info = sample
       ? "Offline replay"
@@ -214,7 +215,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           : ""
         : "expense";
     const form = `
-      ${!sample && !editing ? `<label>Record in<select id="target">${targets.map((b, i) => opt(i, (i ? "Group " + i + " · " + b.currency + " · " : "") + b.title, b === book)).join("")}</select></label>` : ""}
+      ${!sample && !editing ? `<label>Record in<select id="target">${targets.map((b, i) => opt(i, (i ? (b.travel ? "Travel " : "Group ") + i + " · " + b.currency + " · " : "") + b.title, b === book)).join("")}</select></label>` : ""}
       <label>Description<input id="description" value="${escape(source.label)}" maxlength="120"></label>
       ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
@@ -224,6 +225,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${currencyOptions(source.currency)}</select></label>
       </div>
       ${credit ? "<small>Check what this credit means. Skip transfers between accounts and repayments. Recording a credit does not settle a debt.</small>" : ""}
+      <div class="rate-box" hidden></div>
       <div id="assignment"></div>
       ${source.status === "unknown" ? '<label class="verify"><input type="checkbox" id="final-charge">I checked that this charge has posted.</label>' : ""}
       ${
@@ -294,6 +296,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       (button, i) => (button.onclick = () => review(receipts[i])),
     );
     if (blocked) return;
+    const rate = rateInput($(".rate-box"), editing);
 
     function sharing(selected) {
       if (book === targets[0]) return "";
@@ -353,6 +356,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         category: $("#category").value,
         date: $("#transaction-date").value,
         currency: $("#currency").value,
+        exchange: rate.read(),
         type: $("#credit-type")?.value ?? "expense",
         posted: $("#final-charge")?.checked,
         payer:
@@ -375,6 +379,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         book = targets[+$("#target").value];
         assign(source.items ? lines : null);
       }
+      rate.update(book, $("#currency").value, $("#total").value);
       const preview = $("#shares"),
         decisions = $("#matches");
       $("#post").disabled = true;
@@ -388,14 +393,17 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       try {
         const proposal = plan();
         const { entry, posted, matches, links, copiesOnly } = proposal;
-        const display = (value) => money(value, entry.currency);
-        const shares = allocation(book.people.length, entry);
+        const { amount, shares } = settlementFor(book, entry);
+        const display = (value) =>
+          money(value, book.currency ?? entry.currency);
         const share = book.me === null ? null : shares[book.me];
-        const paid = book.me === entry.payer ? entry.amount : 0;
+        const paid = book.me === entry.payer ? amount : 0;
         preview.innerHTML = entry.income
           ? `Income · ${display(entry.amount)}`
           : `
+          ${entry.exchange ? `<small>Settlement in ${book.currency} · ${money(entry.amount, entry.currency)} → ${display(amount)}</small>` : ""}
           <b>${share === null ? "Split preview" : "My share " + display(share) + " · " + (credit ? "I received " : "I paid ") + display(credit ? -paid : paid)}</b>
+          ${entry.exchange && share !== null ? `<small>My share in the original currency · ${money(allocation(book.people.length, entry)[book.me], entry.currency)}</small>` : ""}
           ${book !== targets[0] ? `<small>${book.people.map((name, i) => escape(name) + " " + display(shares[i])).join(" · ")}</small>` : ""}
           ${share !== null && paid !== share ? `<small>${paid > share ? "Owed to me " : "I owe "}${display(Math.abs(paid - share))} on this entry, before shared wallets.</small>` : ""}`;
         if ((posted.length || matches.length) && !$("#choice")) {

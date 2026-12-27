@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0
+
+- Enable travel mode for a new or existing group. Add purchases and refunds in different currencies, enter a rate in either direction and settle in the group's fixed currency. Reuse a prior rate explicitly or enter a new one for each expense.
+- Compare original and converted amounts before posting. Personal budgets and repeat checks keep using the original currency. Rates are manual and work offline.
+- Saved journals from versions 1–3 open with travel mode off. The next save uses version 4. Close older tabs before upgrading. Older versions cannot read this format.
+
 ## 0.5.0
 
 - Read English or Spanish receipts offline. Check dates, comma decimals, discounts and whole Colombian peso amounts against the photo.

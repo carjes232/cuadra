@@ -1,6 +1,6 @@
 {
   "name": "cuadra",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -11,7 +11,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "mcp": "node mcp.js",
-    "smoke": "node test/browser.js && node test/pwa.js && node test/inbox-browser.js && node test/receipt-browser.js && node test/currency-browser.js",
+    "smoke": "node test/browser.js && node test/pwa.js && node test/inbox-browser.js && node test/receipt-browser.js && node test/currency-browser.js && node test/travel-browser.js",
     "refresh": "node fixtures.js && node inventory.js"
   },
   "dependencies": {

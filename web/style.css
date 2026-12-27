@@ -243,6 +243,54 @@ input[type="checkbox"] {
   background: #fff4ce;
   border-radius: 6px;
 }
+.travel-choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+}
+.rate-box {
+  padding: 14px;
+  border: 1px solid #b4d3be;
+  border-radius: 10px;
+  background: #eff7ee;
+  margin: 12px 0;
+}
+.rate-pair {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 10px;
+  gap: 8px;
+}
+.rate-pair .direction,
+.rate-pair input.rate-value {
+  min-width: 0;
+  margin: 0;
+  min-height: 44px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.rate-box output:not(:empty) {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+.reuse-rate,
+.rate-options button {
+  margin-top: 10px;
+  font-size: 13px;
+  padding-inline: 8px;
+  background: #fff;
+}
+.travel-note {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #e3efe5;
+  color: #153c31;
+  font-size: 14px;
+}
 [role="alert"],
 #amount-error {
   color: #a53221;

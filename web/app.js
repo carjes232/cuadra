@@ -4,10 +4,13 @@ import {
   group,
   possibleRepeat,
   settle,
+  settlementFor,
   walletLabels,
 } from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
 import { currencyOptions, money } from "./money.js";
+import { rateInput } from "./rate-input.js";
+import { quoteText } from "./exchange.js";
 import {
   budgetKey,
   categories,
@@ -124,14 +127,16 @@ $("#new").onclick = () =>
   promptForm(
     "New group",
     `<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>Include yourself to track your share. You can choose your name in the group.
-    <label>Group currency<select name="currency">${currencyOptions(currentCurrency())}</select></label>
-    <small>All expenses and suggested payments in this group use this currency. Create another group for a different currency.</small>`,
+    <label>Settlement currency<select name="currency">${currencyOptions(currentCurrency())}</select></label>
+    <label class="travel-choice"><input type="checkbox" name="travel">Travel group · pay in other currencies</label>
+    <small>Everyone settles in the currency above. In travel mode you can add purchases in other currencies with a rate for each expense.</small>`,
     "Create group",
     (d) => {
       const next = group(
         d.get("title"),
         d.get("people").replace(/,\s*$/, "").split(","),
         d.get("currency"),
+        d.has("travel"),
       );
       next.me = null;
       books.push(next);
@@ -187,6 +192,21 @@ function linkMember() {
     );
   };
 }
+function travelSettings() {
+  const locked = g.entries.some((e) => e.exchange);
+  promptForm(
+    "Travel mode",
+    `<p>Everyone settles in <b>${g.currency}</b>. This currency stays fixed.</p>
+      <label class="travel-choice"><input name="travel" type="checkbox" ${g.travel ? "checked" : ""} ${locked ? "disabled" : ""}>Allow purchases in other currencies</label>
+      <small>Supply a rate for each foreign expense. You can reuse a previous rate or enter a new one. Editing a rate changes only that expense.</small>
+      ${locked ? "<p>Travel mode stays on while this group has expenses in other currencies.</p>" : ""}`,
+    locked ? "Done" : "Save settings",
+    (data) => {
+      if (!locked) g.travel = data.has("travel");
+      return "#travel";
+    },
+  );
+}
 function wallets() {
   promptForm(
     "Shared wallets",
@@ -232,6 +252,12 @@ function remove(entry, index, review) {
     escape(e.label) +
     " · " +
     money(e.amount, e.currency ?? currentCurrency()) +
+    (e.exchange
+      ? " → " +
+        display(settlementFor(g, e).amount) +
+        " · " +
+        quoteText(e.exchange)
+      : "") +
     source(e) +
     (review
       ? "<p>" + escape(e.reason) + "</p>You can undo this skip in Review."
@@ -294,10 +320,11 @@ function edit(entry, index, candidate = false, image = null) {
  ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" name="verified" aria-describedby="reason" required> I checked the warning and want to post this item.</label>' : ""}
  <label>Description<input required name="label" value="${escape(e.label)}"></label>
  <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option>${solo ? '<option value="income" ' + (e.income ? "selected" : "") + ">Income</option>" : ""}</select></label>
- ${solo && !entry ? `<label>Currency<select name="currency">${currencyOptions(currency)}</select></label>` : ""}
+ ${(solo || g.travel) && !entry ? `<label>Purchase currency<select name="currency">${currencyOptions(currency)}</select></label>` : ""}
  <label><span id="amount-label">Amount in ${currency}</span><input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
  ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${book.currency} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
+ <div class="rate-box" hidden></div>
  <div id="sharing">${sharingFields(g, e)}</div>
  <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
  ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
@@ -308,7 +335,13 @@ function edit(entry, index, candidate = false, image = null) {
       if (!row.label) throw Error("Add a description.");
       if (!row.participants.length)
         throw Error("Pick at least one person to share this amount.");
-      allocation(target.people.length, row);
+      if (target === personal) allocation(1, row);
+      else {
+        const others = target.entries.filter(
+          (_, i) => target !== g || candidate || i !== index,
+        );
+        settle({ ...target, entries: others.concat(row) });
+      }
       if (
         candidate &&
         reviewDraft(entry, g.entries, pending).needsCheck &&
@@ -324,13 +357,16 @@ function edit(entry, index, candidate = false, image = null) {
         target.entries.push(row);
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
-      if (solo) month = row.date.slice(0, 7);
-      if (solo || target.me != null) personal.viewCurrency = row.currency;
+      if (solo || target.me != null) {
+        month = row.date.slice(0, 7);
+        personal.viewCurrency = row.currency;
+      }
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
         return rowTarget(index, candidate ? pending.length : g.entries.length);
     },
   );
+  const rate = rateInput(form.querySelector(".rate-box"), entry);
   if (image) receiptDraft(dialog, image);
   if (candidate) {
     $("#skip").hidden = false;
@@ -374,19 +410,21 @@ function edit(entry, index, candidate = false, image = null) {
   }
   function read(d, value = cents(d.get("amount"), selectedCurrency())) {
     const code = selectedCurrency();
-    if (target !== personal && target.currency !== code)
+    if (target !== personal && !target.travel && target.currency !== code)
       throw Error(
         "This group uses " +
           target.currency +
-          ". Choose a matching group or Only me.",
+          ". Choose a matching group, a travel group or Only me.",
       );
     if (target !== personal && !d.get("payer"))
       throw Error("Choose who paid or received the refund.");
     if (g !== sample && !validDate(d.get("date")))
       throw Error("Choose a valid date.");
     const income = d.get("sign") === "income";
+    const exchange = rate.read();
     return {
       ...e,
+      ...(exchange ? { exchange } : {}),
       currency: code,
       ...(g === sample
         ? {}
@@ -413,6 +451,7 @@ function edit(entry, index, candidate = false, image = null) {
         });
       }
     }
+    rate.update(target, selectedCurrency(), form.elements.amount.value);
     if ($("#payer-label"))
       $("#payer-label").textContent =
         form.elements.sign.value === "1" ? "Paid by" : "Refund received by";
@@ -461,10 +500,17 @@ function edit(entry, index, candidate = false, image = null) {
   form.oninput();
 }
 function split(e, book = g) {
-  const shares = allocation(book.people.length, e);
-  return e.participants
+  const { amount, shares } = settlementFor(book, e);
+  const people = e.participants
     .map((i) => book.people[i] + " " + money(shares[i], book.currency))
     .join(" · ");
+  return e.exchange
+    ? quoteText(e.exchange) +
+        " · Settles as " +
+        money(amount, book.currency) +
+        " · " +
+        people
+    : people;
 }
 function addButtons() {
   return (
@@ -538,6 +584,7 @@ function personalView(panel) {
     <article><div><b>${escape(e.label)}</b>${source(e)}
       <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
       ${book !== personal ? "<small>" + escape(book.title) + " · My share " + display(share) + " · I paid " + display(paid) + "</small>" : ""}
+      ${e.exchange ? "<small>My share for settlement " + money(settlementFor(book, e).shares[book.me], book.currency) + " · " + quoteText(e.exchange) + "</small>" : ""}
     </div><strong>${e.income ? "+" : ""}${display(share)}</strong><div>
     ${
       book === personal
@@ -645,6 +692,13 @@ function render() {
       g.me === null ? "Include my share" : "My share · " + g.people[g.me];
     button.onclick = linkMember;
     $("#members").append(" ", button);
+    const travel = document.createElement("button");
+    travel.id = "travel";
+    travel.textContent = g.travel
+      ? "Travel · settle in " + g.currency
+      : "Travel mode";
+    travel.onclick = travelSettings;
+    $("#members").append(" ", travel);
   }
   $("nav").innerHTML = [
     "Expenses",
@@ -664,6 +718,9 @@ function render() {
   if (tab === 2) {
     panel.innerHTML =
       "<h2>Suggested payments</h2>" +
+      (g.travel
+        ? `<p class="travel-note">Settle in <b>${g.currency}</b>. Each purchase uses its own saved rate. Check the original amounts and rates under Expenses.</p>`
+        : "") +
       (transfers
         .map(
           (t) =>
@@ -703,7 +760,7 @@ function render() {
         ) => `<article><div id="row-${i}"><b>${escape(e.label)}</b>${source(e)}
  ${e.date ? "<small>" + e.date + " · " + escape(e.category) + "</small>" : ""}
  <small>${review ? escape(reviewDraft(e, g.entries, pending).reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
- <strong>${display(e.amount)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
+ <strong>${money(e.amount, e.currency ?? g.currency)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
       )
       .join("");
   if (!review) photoControls();

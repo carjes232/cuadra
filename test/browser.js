@@ -50,7 +50,11 @@ try {
   const visibleActions = async () => {
     await fits();
     assert.ok(
-      await dialog.evaluate((el) => {
+      await dialog.evaluate(async (el) => {
+        // The opening transform can put a 44px button on fractional pixels.
+        await Promise.all(
+          el.getAnimations().map((animation) => animation.finished),
+        );
         const box = el.getBoundingClientRect();
         return (
           el.scrollWidth <= el.clientWidth &&

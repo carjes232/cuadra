@@ -30,7 +30,21 @@ Try the [Colombian market receipt](examples/recibo-cop.png) next. Its printed to
 
 Cuadra supports USD, EUR, COP, MXN, PEN, ARS, BRL, CAD and GBP. The journal starts in USD. Select a currency near the month in **My spending** to see that currency’s expenses, income, category totals and budget. Other currencies used that month have their own buttons. Changing the view leaves existing amounts unchanged.
 
-Choose a fixed currency when creating a group. For example, create a two-person COP group, link your share and split the market receipt equally. Each person’s share is COP 24,950.00. The linked share appears in the COP view for September 2026. Use a separate group for another currency. A purchase cannot move into a group that uses a different currency. Cuadra never mixes currencies or applies an exchange rate.
+Choose a fixed **Settlement currency** when creating a group. Regular groups accept expenses in that currency. Enable **Travel group** to record purchases in several currencies and settle in one. To update an existing group, choose **Travel mode** next to the member names. The settlement currency stays fixed. Travel mode stays on while the group has foreign expenses.
+
+## Try a trip with two currencies
+
+Use a fresh group and fictional rates for this walkthrough. Cuadra works offline and never fetches live rates.
+
+1. Choose **New group**. Enter `Weekend` and `Me, Guest`, set settlement to USD and check **Travel group**. Choose **Include my share** and select **Me**.
+2. Upload [the market receipt](examples/recibo-cop.png) and read it in Spanish. Check the three items and COP 49,900 total. Choose **Me** as payer and split everything equally.
+3. In **Exchange rate**, switch the left field to **1 USD =** and enter `4000` COP. Check the converted total of **$12.48** and the two **$6.24** shares. Verify the photo, confirm and close the inbox.
+4. Choose **+ Add expense**. Enter a EUR 10 meal paid by **Guest** and split equally. Use **1 EUR =** and enter `1.20` USD. Check the $12 total and confirm.
+5. **Settle up** now suggests **Guest → Me $0.24**. The group total is $24.48. In **My spending**, the market share stays COP 24,950 in September 2026. The meal share stays EUR 5 on the date you chose. Neither is counted again in USD.
+
+Use either direction of a rate. For the market receipt, `1 COP = 0.00025 USD` gives the same result. Use a decimal point or comma and leave out thousands separators. When a rate like `4.000` has two possible meanings, choose one before confirming. Rates accept up to eight whole digits and ten decimal places. Check the direction and converted total carefully.
+
+Each expense keeps its own rate. A button offers the last recorded rate for the same currency in that group, with the expense date. Select it to reuse it explicitly. Editing a rate changes only that entry. Use the same rate and split for a full reversal. If a refund uses another rate, the group may have a balance left over.
 
 ## Try the AI inbox
 
@@ -55,7 +69,7 @@ Cuadra flags possible repeats within the destination journal or group when the c
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. The next save writes version 3 with currency information and the selected view. Close older tabs before upgrading. Previous versions cannot open the new format.
+**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Previous versions cannot open the new format.
 
 ## Enter from a screenshot
 
@@ -83,11 +97,13 @@ When you review B4, the draft uses the current payer and split from A1. Later ed
 
 ## The math
 
-Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. Itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up paid amounts minus shares for its members. Debtors pay creditors in group order until balances reach zero. This is deterministic and may use more payments than necessary. Unequal weights, exchange rates, synchronization and real payments are outside this slice.
+Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. In the original currency, itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up paid amounts minus shares for its members. Debtors pay creditors in group order until balances reach zero. This is deterministic and may use more payments than necessary. Unequal weights, live rates, synchronization and real payments are outside this slice.
+
+For foreign expenses, Cuadra converts the total using exact integer ratios and rounds to the nearest settlement cent, with ties away from zero. It adds each person’s exact fractions across all items, including discounts, before rounding. Leftover cents go to the largest fractional remainders, with ties broken in group order. Refunds reverse the calculation. This keeps the shares equal to the converted total without multiplying a leftover purchase cent by the exchange rate. The original amount, converted total and each converted share have a magnitude limit of 99,999,999.99. A conversion that rounds the total to zero is blocked.
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

@@ -1,4 +1,10 @@
-import { allocation, group, settle, walletLabels } from "./engine.js";
+import {
+  allocation,
+  group,
+  settle,
+  settlementFor,
+  walletLabels,
+} from "./engine.js";
 import { supported } from "./money.js";
 
 export const categories = [
@@ -59,7 +65,14 @@ export function monthly(books, month, currency = "USD") {
       if (entry.date.slice(0, 7) !== month) return;
       const share = allocation(book.people.length, entry)[book.me];
       const paid = entry.payer === book.me ? entry.amount : 0;
-      if (!share && !paid) return;
+      // A fractional source cent may become a nonzero share in settlement.
+      // Keep the activity visible without adding that second currency to a budget.
+      if (
+        !share &&
+        !paid &&
+        !(entry.exchange && settlementFor(book, entry).shares[book.me])
+      )
+        return;
       const code = entry.currency ?? "USD";
       if (code !== currency) {
         result.otherCurrencies.add(code);
@@ -91,7 +104,7 @@ function requireValid(condition) {
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    [1, 2, 3].includes(saved.version) &&
+    [1, 2, 3, 4].includes(saved.version) &&
       Array.isArray(saved.books) &&
       saved.books.length,
   );
@@ -105,10 +118,13 @@ export function restore(text) {
     return code;
   }
   return saved.books.map((raw, index) => {
+    if (saved.version < 4 || !index)
+      requireValid(raw.travel === undefined || raw.travel === false);
+    else requireValid(typeof raw.travel === "boolean");
     const book =
       index === 0
         ? personalBook()
-        : group(raw.title, raw.people, readCurrency(raw.currency));
+        : group(raw.title, raw.people, readCurrency(raw.currency), raw.travel);
     requireValid(
       Array.isArray(raw.wallets) && raw.wallets.length === book.people.length,
     );
@@ -151,6 +167,7 @@ export function restore(text) {
         date,
         category,
         currency,
+        exchange,
         income,
         origins,
         items,
@@ -175,6 +192,16 @@ export function restore(text) {
           category,
           income,
         };
+        if (exchange !== undefined) {
+          requireValid(
+            saved.version === 4 &&
+              book.travel === true &&
+              exchange &&
+              Object.keys(exchange).length === 3,
+          );
+          const { from, to, rate } = exchange;
+          entry.exchange = { from, to, rate };
+        }
         if (origins !== undefined) {
           requireValid(
             saved.version >= 2 &&

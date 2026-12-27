@@ -8,6 +8,8 @@ const files = new Map(
     "style.css",
     "engine.js",
     "money.js",
+    "exchange.js",
+    "rate-input.js",
     "replay.js",
     "journal.js",
     "storage.js",

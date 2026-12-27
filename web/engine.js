@@ -1,4 +1,5 @@
 import { supported } from "./money.js";
+import { convertedSplit } from "./exchange.js";
 export { cents } from "./money.js";
 function cleanLabel(value) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
@@ -35,8 +36,9 @@ export function walletLabels(people, labels) {
     return display.get(key);
   });
 }
-export function group(title, names, currency = "USD") {
+export function group(title, names, currency = "USD", travel = false) {
   if (!supported(currency)) throw Error("Select a supported group currency.");
+  if (typeof travel !== "boolean") throw Error("Invalid group type.");
   const people = names.map(cleanLabel);
   if (
     !title.trim() ||
@@ -50,6 +52,7 @@ export function group(title, names, currency = "USD") {
   return {
     title: title.trim(),
     currency,
+    travel,
     people,
     wallets: people.map(() => ""),
     entries: [],
@@ -110,7 +113,30 @@ export function allocation(n, { amount, payer, participants, items }) {
   );
   return shares;
 }
-export function settle({ people, wallets, entries, currency = "USD" }) {
+export function settlementFor(book, entry) {
+  const shares = allocation(book.people.length, entry);
+  const source = entry.currency ?? "USD";
+  if (!book.currency || source === book.currency) {
+    if (entry.exchange !== undefined)
+      throw Error("This expense does not use an exchange rate.");
+    return { amount: entry.amount, shares };
+  }
+  if (book.travel !== true)
+    throw Error(
+      "This group uses " +
+        book.currency +
+        ". Choose a matching group or enable Travel mode.",
+    );
+  return convertedSplit(book.people.length, entry, book.currency);
+}
+
+export function settle({
+  people,
+  wallets,
+  entries,
+  currency = "USD",
+  travel = false,
+}) {
   if (!supported(currency)) throw Error("Unsupported group currency.");
   const buckets = new Map();
   const balances = people.map((name, i) => {
@@ -129,11 +155,12 @@ export function settle({ people, wallets, entries, currency = "USD" }) {
   });
   let total = 0;
   for (const entry of entries) {
-    if ((entry.currency ?? "USD") !== currency)
-      throw Error("A group can only settle expenses in " + currency + ".");
-    const shares = allocation(people.length, entry);
-    total += entry.amount;
-    balances[entry.payer].paid += entry.amount;
+    const { amount, shares } = settlementFor(
+      { people, currency, travel },
+      entry,
+    );
+    total += amount;
+    balances[entry.payer].paid += amount;
     shares.forEach((share, i) => (balances[i].share += share));
   }
   const rows = [...buckets.values()];
