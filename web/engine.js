@@ -1,0 +1,117 @@
+export function cents(input) {
+  const digits = input
+    .trim()
+    .replace(/^\$\s*/, "")
+    .replace(/^\./, "0.");
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(digits);
+  if (!match) throw Error("Use dollars and cents, for example 12.50.");
+  if (Number(match[1]) > 99999999) throw Error("Enter at most $99,999,999.99.");
+  const value =
+    Number(match[1]) * 100 + Number((match[2] || "").padEnd(2, "0"));
+  if (!value) throw Error("Enter more than zero.");
+  return value;
+}
+function cleanLabel(value) {
+  return value.normalize("NFC").trim().replace(/\s+/gu, " ");
+}
+
+export function walletLabels(people, labels) {
+  const names = new Set(people.map((n) => n.toLowerCase()));
+  const display = new Map();
+  return labels.map((value) => {
+    const name = cleanLabel(value);
+    if (!name) return "";
+    const key = name.toLowerCase();
+    if (names.has("wallet · " + key))
+      throw Error("Choose a wallet label distinct from participant names.");
+    if (!display.has(key)) display.set(key, name);
+    return display.get(key);
+  });
+}
+export function group(title, names) {
+  const people = names.map(cleanLabel);
+  if (
+    !title.trim() ||
+    people.length < 2 ||
+    people.some((n) => !n) ||
+    new Set(people.map((n) => n.toLowerCase())).size !== people.length
+  )
+    throw Error(
+      "Give the group a title and at least two different names. Check for duplicates or empty entries.",
+    );
+  return {
+    title: title.trim(),
+    people,
+    wallets: people.map(() => ""),
+    entries: [],
+  };
+}
+export function allocation(n, { amount, payer, participants }) {
+  const ids = [...new Set(participants)].sort((a, b) => a - b);
+  if (
+    !Number.isSafeInteger(amount) ||
+    !amount ||
+    Math.abs(amount) > 9999999999 ||
+    !ids.length ||
+    ids.length !== participants.length ||
+    [...ids, payer].some((i) => !Number.isInteger(i) || i < 0 || i >= n)
+  )
+    throw Error(
+      "Check the amount, payer and participants. Pick at least one participant.",
+    );
+  const shares = Array(n).fill(0);
+  ids.forEach(
+    (id, i) =>
+      (shares[id] =
+        Math.sign(amount) *
+        (Math.floor(Math.abs(amount) / ids.length) +
+          Number(i < Math.abs(amount) % ids.length))),
+  );
+  return shares;
+}
+export function settle({ people, wallets, entries }) {
+  const buckets = new Map();
+  const balances = people.map((name, i) => {
+    const key = wallets[i] ? "w:" + wallets[i] : "p:" + i;
+    if (!buckets.has(key))
+      buckets.set(key, {
+        name: wallets[i] ? "Wallet · " + wallets[i] : name,
+        members: [],
+        paid: 0,
+        share: 0,
+        net: 0,
+      });
+    const b = buckets.get(key);
+    b.members.push(name);
+    return b;
+  });
+  let total = 0;
+  for (const entry of entries) {
+    const shares = allocation(people.length, entry);
+    total += entry.amount;
+    balances[entry.payer].paid += entry.amount;
+    shares.forEach((share, i) => (balances[i].share += share));
+  }
+  const rows = [...buckets.values()];
+  for (const b of rows) b.net = b.paid - b.share;
+  if (
+    ![total, ...rows.flatMap((b) => [b.net, b.paid, b.share])].every(
+      Number.isSafeInteger,
+    )
+  )
+    throw Error("Group total too large.");
+  const debt = rows.filter((b) => b.net < 0).map((b) => ({ ...b }));
+  const credit = rows.filter((b) => b.net > 0).map((b) => ({ ...b }));
+  const transfers = [];
+  let j = 0;
+  for (const a of debt)
+    while (a.net < 0) {
+      const b = credit[j],
+        amount = Math.min(-a.net, b.net);
+      transfers.push({ from: a.name, to: b.name, amount });
+      a.net += amount;
+      b.net -= amount;
+      if (!b.net) j++;
+    }
+  return { total, rows, transfers };
+}

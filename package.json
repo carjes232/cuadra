@@ -1,0 +1,25 @@
+{
+  "name": "cuadra",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "mcp": "node mcp.js",
+    "smoke": "node test/browser.js",
+    "refresh": "node fixtures.js && node inventory.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "prettier": "3.10.3"
+  }
+}

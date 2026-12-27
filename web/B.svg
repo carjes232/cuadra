@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="244" viewBox="0 0 420 244">
+<rect width="100%" height="100%" fill="#143d34"/>
+<g font-family="monospace" font-size="15" fill="white">
+<text x="16" y="29">SYNTHETIC   /   VIEW B   /   USD</text>
+<text y="65"><tspan x="16">09:15</tspan><tspan x="86">Metro</tspan><tspan x="258">M1</tspan><tspan x="402" text-anchor="end">2.80</tspan></text>
+<text y="101"><tspan x="16">16:40</tspan><tspan x="86">Metro</tspan><tspan x="258">M2</tspan><tspan x="402" text-anchor="end">2.80</tspan></text>
+<text y="137"><tspan x="16">16:41</tspan><tspan x="86">Card fee</tspan><tspan x="258">F1</tspan><tspan x="402" text-anchor="end">0.35</tspan></text>
+<text y="173"><tspan x="16">17:05</tspan><tspan x="86">Bakery refund</tspan><tspan x="258">R1</tspan><tspan x="402" text-anchor="end">-4.00</tspan></text>
+<text y="209"><tspan x="16">18:30</tspan><tspan x="86">POS 08</tspan><tspan x="258">?</tspan><tspan x="402" text-anchor="end">9.60</tspan></text>
+</g></svg>

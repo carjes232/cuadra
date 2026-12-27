@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="136" viewBox="0 0 420 136">
+<rect width="100%" height="100%" fill="#143d34"/>
+<g font-family="monospace" font-size="15" fill="white">
+<text x="16" y="29">SYNTHETIC   /   VIEW A   /   USD</text>
+<text y="65"><tspan x="16">08:10</tspan><tspan x="86">Bakery</tspan><tspan x="258">K1</tspan><tspan x="402" text-anchor="end">12.50</tspan></text>
+<text y="101"><tspan x="16">09:15</tspan><tspan x="86">Metro</tspan><tspan x="258">M1</tspan><tspan x="402" text-anchor="end">2.80</tspan></text>
+</g></svg>

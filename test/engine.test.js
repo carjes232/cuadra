@@ -1,0 +1,107 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  allocation,
+  cents,
+  group,
+  settle,
+  walletLabels,
+} from "../web/engine.js";
+import { demo, replay, reviewDraft } from "../web/replay.js";
+test("strict money and invalid groups", () => {
+  assert.equal(cents("1.2"), 120);
+  for (const s of [".35", " $.35 ", "00.35", "$0.35"])
+    assert.equal(cents(s), 35);
+  assert.equal(cents("99999999.99"), 9999999999);
+  for (const s of [
+    "",
+    "0",
+    "-1",
+    "1.234",
+    "1e3",
+    "Infinity",
+    "100000000",
+    "1,2",
+    "12 50",
+  ])
+    assert.throws(() => cents(s));
+  assert.throws(() => group("Dinner", ["A", " a"]));
+  assert.throws(() => group("Dinner", ["Team A", "team  A"]));
+  assert.throws(() => group("Dinner", ["é", "e\u0301"]));
+  for (const participants of [[], [1, 1], [4]])
+    assert.throws(() => allocation(3, { amount: 10, payer: 0, participants }));
+});
+test("stable remainder by member order, refunds reverse the split", () => {
+  const row = { amount: 101, payer: 1, participants: [2, 0] };
+  assert.deepEqual(allocation(3, row), [51, 0, 50]);
+  assert.deepEqual(allocation(3, { ...row, amount: -101 }), [-51, 0, -50]);
+});
+test("shared wallets net after per-person allocation", () => {
+  const g = demo();
+  g.wallets = walletLabels(g.people, ["Team One", " team  ONE ", "", ""]);
+  assert.throws(() =>
+    walletLabels(["wallet · team one", "2"], ["", "Team One"]),
+  );
+  assert.deepEqual(settle(g).transfers, [
+    { from: "Person 4", to: "Wallet · Team One", amount: 1022 },
+    { from: "Person 4", to: "Person 3", amount: 689 },
+  ]);
+});
+test("overlap replay and reviewed settlement", () => {
+  const g = demo(),
+    queue = replay();
+  assert.deepEqual(queue, replay());
+  assert.ok(queue.every((row) => !queue.some((other) => other.id === row.ref)));
+  assert.match(queue[2].reason, /duplicate of A2/);
+  assert.match(queue[3].reason, /second ride/);
+  assert.match(queue[4].reason, /fee/);
+  assert.equal(queue[5].amount, -400);
+  assert.match(queue[6].reason, /Unclear/);
+  g.entries.push(...queue.filter((e) => !["B1", "B5"].includes(e.id)));
+  const result = settle(g);
+  assert.equal(result.total, 11890);
+  assert.deepEqual(
+    result.rows.map((r) => r.net),
+    [-1829, 3572, 328, -2071],
+  );
+  const net = new Map(result.rows.map((r) => [r.name, r.net]));
+  for (const t of result.transfers) {
+    net.set(t.from, net.get(t.from) + t.amount);
+    net.set(t.to, net.get(t.to) - t.amount);
+  }
+  assert.deepEqual([...net.values()], [0, 0, 0, 0]);
+});
+test("refund drafts use the current purchase without mutating earlier decisions", () => {
+  const queue = replay();
+  const purchase = { ...queue[0], payer: 1, participants: [0, 1] };
+  const refund = queue[5];
+  assert.equal(reviewDraft(refund, []).needsCheck, true);
+  assert.equal(
+    reviewDraft(refund, [{ ...purchase, amount: -100 }]).needsCheck,
+    true,
+  );
+  const draft = reviewDraft(refund, [purchase]);
+  assert.equal(draft.payer, 1);
+  assert.deepEqual(draft.participants, [0, 1]);
+  assert.deepEqual(
+    settle({ ...demo(), entries: [purchase, draft] }).rows.map((r) => r.net),
+    [-425, 425, 0, 0],
+  );
+  purchase.participants.pop();
+  assert.deepEqual(draft.participants, [0, 1]);
+  assert.deepEqual(queue, replay());
+});
+test("separate partial refunds round independently", () => {
+  const g = group("Dinner", ["1", "2", "3"]);
+  g.entries = [10, -5, -5].map((amount) => ({
+    amount,
+    payer: 0,
+    participants: [0, 1, 2],
+  }));
+  const result = settle(g);
+  assert.equal(result.total, 0);
+  assert.deepEqual(
+    result.rows.map((r) => r.net),
+    [0, 1, -1],
+  );
+});

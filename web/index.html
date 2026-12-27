@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Cuadra · Shared expenses</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <strong>◩ Cuadra</strong><button id="reset">Load example</button
+    ><button id="new">New group</button>
+  </header>
+  <main>
+    <p class="tag">LOCAL DEMO &nbsp; / &nbsp; USD</p>
+    <h1></h1>
+    <div id="members"></div>
+    <nav></nav>
+    <section></section>
+    <footer>
+      Use fictional details only. Changes stay in this tab until you reload.
+      Cuadra never moves money.
+    </footer>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <form autocomplete="off">
+      <div id="fields"></div>
+      <p role="alert"></p>
+      <div class="actions">
+        <button type="button" id="cancel">Cancel</button>
+        <button type="button" id="skip" hidden>Skip</button>
+        <button id="confirm" class="primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</html>
