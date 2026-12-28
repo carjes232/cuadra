@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
-const files = new Map(
+export const files = new Map(
   [
     "index.html",
     "app.js",
@@ -111,7 +111,7 @@ export const server = createServer((req, res) => {
       (reader ? "; script-src 'self' 'wasm-unsafe-eval'" : "") +
       "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
     "Referrer-Policy": "no-referrer",
-    "Cache-Control": "no-store",
+    "Cache-Control": "no-store, no-transform",
   });
   res.end(req.method === "HEAD" ? undefined : files.get(path));
 });

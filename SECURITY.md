@@ -6,6 +6,14 @@ Use generated examples only. Keep private receipts, screenshots, conversations, 
 
 On GitHub, open the repository’s **Security** tab and choose **Report a vulnerability** when available. Include the version, expected behavior, impact and steps to reproduce with invented data. If the button is missing, request a private contact method from the maintainer without disclosing the vulnerability. Keep details out of public issues and pull requests.
 
+## Optional account server
+
+The [hosted mode](HOSTING.md) uses one SQLite journal per account. The operator can read this database. Only use invented data during testing. Do not expose the database directory or the standalone demo server through a proxy. Use a dedicated HTTPS origin, restrictive access controls and encrypted storage. Registration is open by default in hosted mode. It can be closed independently of login.
+
+Account writes require the configured origin, a valid session and a session-specific guard. Registration and login check origin and apply in-memory rate limits. Sessions use secure, HTTP-only host cookies. Password changes and account deletion invalidate all sessions. Exported files and backups may retain data after deletion. No password recovery, identity verification or end-to-end encryption is provided.
+
+The browser storage and offline behavior below describe the standalone app and demo. The signed-in app saves confirmed journal changes to its server. Receipt images and unconfirmed drafts stay outside the account database.
+
 ## Local access
 
 The static server binds to IPv4 loopback and serves an allowlist. It has no login. Other local processes can request those assets. Do not forward the port. Browser extensions, autofill, history or device monitoring may still retain information. There is no application analytics. Daily exchange rates are optional.

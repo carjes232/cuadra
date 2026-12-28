@@ -46,7 +46,10 @@ const $ = (s) => document.querySelector(s);
 const currentCurrency = () =>
   g === personal ? personal.viewCurrency : g.currency;
 const display = (value) => money(value, currentCurrency());
-const store = journalStore(() => localStorage);
+const account = document.documentElement.hasAttribute("data-account");
+const store = account
+  ? await (await import("/account.js")).openAccount()
+  : journalStore(() => localStorage);
 const books = store.books;
 const personal = books[0];
 const sample = demo();
@@ -126,6 +129,7 @@ function changeBook(book) {
 $("#ledger").onchange = (event) =>
   changeBook(books[Number(event.target.value)] ?? sample);
 window.addEventListener("storage", (event) => {
+  if (account) return;
   if (event.key !== storageKey && event.key !== null) return;
   store.changedElsewhere();
   showStorage();
@@ -133,6 +137,7 @@ window.addEventListener("storage", (event) => {
     "Changes in this tab are no longer saving. Use fictional details only.";
 });
 function unsaved() {
+  if (account) return store.dirty;
   return (
     !store.enabled &&
     (books.length > 1 ||
@@ -150,6 +155,7 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 function showStorage() {
+  if (account) return store.display();
   $("#storage").textContent = store.enabled
     ? "Saved locally"
     : store.hasCopy
@@ -158,6 +164,7 @@ function showStorage() {
   $("#storage-error").textContent = store.message;
 }
 $("#storage").onclick = () => {
+  if (account) return store.manage();
   const removeCopy = store.hasCopy;
   promptForm(
     removeCopy ? "Delete saved copy?" : "Save on this device?",
@@ -1029,7 +1036,8 @@ function render() {
   const isExample = g === sample;
   $("#open-inbox").hidden = isExample;
   const solo = g === personal;
-  $("#currency-tag").textContent = "LOCAL DEMO · " + currentCurrency();
+  $("#currency-tag").textContent =
+    (account ? "MY ACCOUNT · " : "LOCAL DEMO · ") + currentCurrency();
   document.querySelector("main").classList.toggle("personal", solo);
   showStorage();
   $("#ledger").innerHTML = [...books, sample]
@@ -1042,12 +1050,14 @@ function render() {
   $("#notice").textContent =
     (isExample
       ? "Example only. Excluded from your journal and saved data."
-      : store.enabled
-        ? "Saved in this browser."
-        : "Temporary. Reloading clears unsaved changes.") +
-    " Use fictional details only.";
-  $("#notice").classList.toggle("unsaved", !isExample && unsaved());
-  if (!isExample && unsaved()) {
+      : account
+        ? "Online journal. Changes save automatically."
+        : store.enabled
+          ? "Saved in this browser."
+          : "Temporary. Reloading clears unsaved changes.") +
+    (account ? "" : " Use fictional details only.");
+  $("#notice").classList.toggle("unsaved", !account && !isExample && unsaved());
+  if (!account && !isExample && unsaved()) {
     const save = document.createElement("button");
     save.textContent = store.hasCopy ? "Review save" : "Save changes";
     save.onclick = () => $("#storage").click();
@@ -1159,4 +1169,4 @@ const inbox = createInbox({
   },
 });
 render();
-setupOffline(openReceipt, () => edit());
+if (!account) setupOffline(openReceipt, () => edit());

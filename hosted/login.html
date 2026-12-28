@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-signup>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cuadra · Personal and shared expenses</title>
+  <link rel="icon" href="/icon-192.png" />
+  <link rel="stylesheet" href="/login.css" />
+  <header><strong>◩ Cuadra</strong><a href="/demo/">Try the demo →</a></header>
+  <main>
+    <section>
+      <small>PERSONAL &amp; SHARED EXPENSES</small>
+      <h1>Know what you spent.<br />See who owes what.</h1>
+      <p>
+        Track your budget, split a dinner or settle a trip. Sign in on another
+        device to pick up where you left off.
+      </p>
+      <article>
+        <div>Dinner for three <b>$90.00</b></div>
+        <div>Your share <b>$30.00</b></div>
+        <div>Owed to you <b>$60.00</b></div>
+      </article>
+    </section>
+    <section class="card">
+      <h2>Sign in</h2>
+      <form method="post">
+        <label
+          >Username<input
+            name="name"
+            required
+            minlength="3"
+            maxlength="32"
+            pattern="[a-zA-Z0-9_\-]{3,32}"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+        /></label>
+        <label
+          >Password<input
+            type="password"
+            name="password"
+            required
+            minlength="15"
+            maxlength="128"
+            autocomplete="current-password"
+        /></label>
+        <div id="terms" hidden>
+          <p>
+            Use 3–32 letters, numbers, underscores or hyphens for your username.
+            Choose a unique password of at least 15 characters. Save it
+            somewhere safe. There is no password reset yet.
+          </p>
+          <p>
+            Free preview. Journal entries are stored on the server and readable
+            by the operator. No bank details or sensitive data, please. Delete
+            your account anytime.
+          </p>
+        </div>
+        <p role="alert"></p>
+        <button type="submit">Sign in</button>
+      </form>
+      <button id="switch">Create a free account</button>
+      <p id="closed" hidden>
+        Registration is closed. You can still try the demo.
+      </p>
+      <p class="demo">
+        Just exploring? <a href="/demo/">Open the local demo</a>
+      </p>
+    </section>
+  </main>
+  <footer>
+    Cuadra · Free preview · No card required. &nbsp;
+    <!--licenses-->
+  </footer>
+  <script type="module" src="/login.js"></script>
+</html>

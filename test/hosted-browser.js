@@ -1,0 +1,90 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { hosted } from "../hosted/server.js";
+
+const server = hosted({ file: ":memory:", origin: "http://127.0.0.1" });
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const origin = "http://127.0.0.1:" + server.address().port;
+const user = "sample_" + randomBytes(6).toString("hex"),
+  pass = randomBytes(20).toString("hex");
+let browser;
+try {
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || undefined,
+  });
+  const errors = [];
+  const create = async () => {
+    const context = await browser.newContext({
+      viewport: { width: 350, height: 700 },
+      locale: "en-US",
+    });
+    context.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    context.setDefaultTimeout(9500);
+    const p = await context.newPage();
+    await p.goto(origin);
+    return p;
+  };
+  const login = async (page, signup) => {
+    if (signup) await page.click("#switch");
+    await page.fill("[name=name]", user);
+    await page.fill("[name=password]", pass);
+    await page.click("button[type=submit]");
+    await page.waitForURL(origin + "/app");
+    await page.waitForSelector("#add");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  };
+  const one = await create();
+  await login(one, true);
+  await one.click("#add");
+  await one.fill("[name=label]", "Dinner");
+  await one.fill("[name=amount]", "45");
+  await one.selectOption("[name=category]", "Food");
+  const saved = one.waitForResponse(
+    (r) =>
+      r.url() === origin + "/api/journal" && r.request().method() === "POST",
+  );
+  await one.click("#confirm");
+  assert.equal((await saved).status(), 200);
+  assert.equal(await one.evaluate(() => localStorage.length), 0);
+  const two = await create();
+  await login(two, false);
+  assert.equal(await two.innerText("#spent"), "$45.00");
+  await two.click("#logout");
+  await two.waitForURL(origin + "/");
+  await two.goto(origin + "/app");
+  assert.equal(two.url(), origin + "/");
+  await one.click("#storage");
+  await one.click("summary:has-text('Delete account')");
+  await one.fill("#delete-pass", pass);
+  one.once("dialog", (d) => d.accept());
+  await one.click("#erase");
+  await one.waitForURL(origin + "/");
+  await one.click("header a");
+  await one.waitForURL(origin + "/demo/");
+  await one.waitForFunction(
+    () => document.querySelector("#offline")?.textContent === "Ready offline",
+    null,
+    { timeout: 30000 },
+  );
+  assert.equal(await one.innerText("#spent"), "$0.00");
+  await one.context().setOffline(true);
+  await one.reload();
+  await one.waitForSelector("#add");
+  assert.ok(
+    await one.evaluate(async () =>
+      (await caches.keys()).every((k) => k.startsWith("cuadra-demo-")),
+    ),
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Registration, save, separate-device sign-in, sign-out, deletion and isolated offline demo passed.",
+  );
+} finally {
+  await browser?.close();
+  server.close();
+}

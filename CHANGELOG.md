@@ -1,5 +1,11 @@
 # Changes
 
+## 0.12.0
+
+- Run an optional account server with SQLite, sign-in, per-account journals, export, password changes and account deletion. Refresh to see changes from another device. Stale saves are refused.
+- Keep the local-first demo at `/demo/` in hosted mode. Existing browser saves remain there. The standalone `npm start` workflow is unchanged.
+- Configure a private or public HTTPS origin and close signup independently. See the [hosting guide](HOSTING.md).
+
 ## 0.11.0
 
 - Review possible recurring expenses and subscriptions from personal purchase history. The on-device classifier shows the dates, amounts and estimated next date. Hide suggestions or confirm an editable schedule without changing past purchases.

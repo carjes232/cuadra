@@ -1,9 +1,11 @@
 // Change this cache name whenever a shell asset changes. Old tabs finish on the old worker.
 importScripts("/reader-pack.js");
-const cacheName = "cuadra-shell-0.11.0-1-" + self.cuadraReaderFiles.length;
+const hostedDemo = self.location.pathname === "/demo/sw.js";
+const cacheName =
+  (hostedDemo ? "cuadra-demo-0.12.0-1-" : "cuadra-shell-0.12.0-1-") +
+  self.cuadraReaderFiles.length;
 const assets = [
-  "/",
-  "/index.html",
+  ...(hostedDemo ? ["/demo/"] : ["/", "/index.html"]),
   "/app.js",
   "/categories.js",
   "/category-list.js",
@@ -53,7 +55,10 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        if (key.startsWith("cuadra-shell-") && key !== cacheName)
+        if (
+          key.startsWith(hostedDemo ? "cuadra-demo-" : "cuadra-shell-") &&
+          key !== cacheName
+        )
           await caches.delete(key);
       }
       await self.clients.claim();
