@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const form = $("form"),
   toggle = $("#switch"),
-  error = $("[role=alert]");
+  error = form.querySelector("[role=alert]");
 let signup = false;
 $("#closed").hidden = !document.documentElement.hasAttribute("data-closed");
 toggle.onclick = () => {
@@ -12,9 +12,8 @@ toggle.onclick = () => {
     ? "new-password"
     : "current-password";
   form.elements.password.value = "";
-  $("h2").textContent = $("button[type=submit]").textContent = signup
-    ? "Create account"
-    : "Sign in";
+  $("h2").textContent = form.querySelector("button[type=submit]").textContent =
+    signup ? "Create account" : "Sign in";
   toggle.textContent = signup
     ? "Already registered? Sign in"
     : "Create a free account";
@@ -23,7 +22,7 @@ toggle.onclick = () => {
 form.onsubmit = async (e) => {
   e.preventDefault();
   error.textContent = "";
-  toggle.disabled = $("button[type=submit]").disabled = true;
+  toggle.disabled = form.querySelector("button[type=submit]").disabled = true;
   try {
     const r = await fetch(signup ? "/api/signup" : "/api/login", {
       method: "POST",
@@ -46,6 +45,7 @@ form.onsubmit = async (e) => {
   } catch {
     error.textContent = "Connection lost. Try again.";
   } finally {
-    toggle.disabled = $("button[type=submit]").disabled = false;
+    toggle.disabled = form.querySelector("button[type=submit]").disabled =
+      false;
   }
 };

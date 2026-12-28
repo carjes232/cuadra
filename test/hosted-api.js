@@ -222,6 +222,15 @@ test("Disabled methods disappear from both HTML and HTTP routes", async (t) => {
   });
   const html = await (await fetch(only.base)).text();
   assert.match(html, /Continue with Google/);
+  assert.match(html, /src="\/identity.js"/);
+  assert.doesNotMatch(html, /href="\/google\/login"/);
+  assert.equal((await fetch(only.base + "/google/login")).url, only.base + "/");
+  const demoPage = await fetch(only.base + "/demo/");
+  assert.doesNotMatch(
+    demoPage.headers.get("content-security-policy"),
+    /google/,
+  );
+  assert.doesNotMatch(await demoPage.text(), /identity.js/);
   assert.doesNotMatch(html, /type="password"|login.js/);
   await only.api("login", 404, {});
   const a = await google(only.api, "login");
