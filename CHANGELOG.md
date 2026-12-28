@@ -1,5 +1,11 @@
 # Changes
 
+## 0.11.0
+
+- Review possible recurring expenses and subscriptions from personal purchase history. The on-device classifier shows the dates, amounts and estimated next date. Hide suggestions or confirm an editable schedule without changing past purchases.
+- Check higher charges against the usual price. Link an existing purchase and update the estimate only after review.
+- Journal format 7 keeps hidden suggestions, original descriptions for matched schedules and month-end billing days. It reads formats 1–6. Older builds cannot open a journal saved in format 7.
+
 ## 0.10.0
 
 - Schedule personal expenses and track subscriptions, renewals and estimated monthly and yearly costs by currency. Review each charge, link an existing expense or skip one date.

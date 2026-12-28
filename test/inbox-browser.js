@@ -127,7 +127,7 @@ try {
     /amountText|dateText|P09|Incoming transfer|KIOSK|file|blob:/,
   );
   const journal = JSON.parse(after);
-  assert.equal(journal.version, 6);
+  assert.equal(journal.version, 7);
   assert.equal(journal.books[1].entries.length, 1);
   assert.equal(journal.books[1].entries[0].origins.length, 2);
   await click("[data-edit]");

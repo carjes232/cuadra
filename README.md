@@ -2,7 +2,7 @@
 
 Track your own spending and split a dinner, household bill or trip. See how much you paid, how much was yours and who owes whom. The browser demo uses fictional data, with no account or API keys.
 
-Start with personal spending and add groups when you need them. [Track bills and subscriptions](#track-bills-and-subscriptions) and [budget by category](#set-category-budgets) in each currency. Local saving is optional. The optional [read-only MCP demo](MCP.md) can check fictional drafts and explain a fixed example. It cannot see your browser edits.
+Start with personal spending and add groups when you need them. [Find recurring expenses](#find-recurring-expenses), [track subscriptions](#track-bills-and-subscriptions) and [budget by category](#set-category-budgets) in each currency. Local saving is optional. The optional [read-only MCP demo](MCP.md) can check fictional drafts and explain a fixed example. It cannot see your browser edits.
 
 ## Try it locally
 
@@ -22,6 +22,28 @@ If you have the preview ZIP with the reader included, extract it and run `npm st
 **What the totals mean** · Spending counts your expenses and your own share of linked groups. Income minus spending measures the difference between those entries. It does not tell you your bank balance. When **Paid by me** differs from spending, it includes what you covered for others. Refunds reduce spending in the month recorded. Excess refunds appear separately and never increase the budget limit. You can copy last month’s limit while setting a new one.
 
 **Combined view** · Choose a reporting currency, then **All in** that currency. Each entry counts once. If a linked travel group settles in the reporting currency, the report uses your exact settlement share. Other foreign entries use a report rate for the purchase date and pair, in either direction. **Review rates** steps through missing pairs one at a time. Use **Add rate** or **Edit rate** to enter either direction, or opt into a daily lookup for that dialog. Report rates never change a purchase, group settlement or budget. A partial report flags excluded entries and withholds the net and budget comparison. The first linked trip with a foreign expense opens the combined view in its settlement currency unless you already picked a mode. **Save on device** remembers your chosen mode and reporting currency on reload.
+
+## Find recurring expenses
+
+Open **My spending → Bills & subscriptions → Suggested bills**. With an empty journal, choose **See an example**. The app runs the detector on three fictional payments without adding anything to your journal.
+
+To try it yourself, start with a fresh journal.
+
+1. Add three personal purchases called `Movie club` in USD. Use January 31, February 28 and March 31 of 2026 for `10`, `10` and `12`. Confirm each purchase separately.
+2. In **Overview**, choose **Review**, then **Review pattern**. Check the three dates, the $2 increase and the proposed monthly subscription. Cuadra suggests the next date from today and leaves missed months out. If the series looks old, check that it still repeats.
+3. Adjust the type, name, amount, frequency, start date or category. **Confirm schedule** starts tracking future charges. The estimate is $144 per year at $12 per month. Past purchases, spending and budgets stay unchanged. Each new charge still needs review.
+
+**Hide** dismisses the current suggestion. **Show hidden** restores hidden suggestions. A new purchase or an edit can bring one back. Stopping a schedule hides suggestions from the same history. Paused schedules stay out of review.
+
+**Review price** appears if the latest linked personal payment exceeds the usual amount. Check for fees or a one-time change before choosing **Update estimate**. When a separate purchase matches one open renewal after two equal charges at the usual price, **Link & update** can attach that existing purchase and change the estimate together. Check the dates first. No second expense is posted. An estimate change applies to all unrecorded dates.
+
+### How the detector works
+
+The [on-device detector](web/detection.js) checks posted personal purchases across months. It groups descriptions after normalizing case, accents, punctuation and spaces, keeping numbers and original currencies separate. It fits weekly, fortnightly, monthly, quarterly and yearly calendars to the latest three to six consecutive purchases. It allows one day of variation for short cycles and two for longer ones. It ignores income, refunds, future purchases, drafts and group spending. Existing links, including purchases moved to groups, help prevent duplicate schedules.
+
+A small nearest-neighbor classifier compares English and Spanish words, amount variation and timing with fictional histories of bills, subscriptions and everyday spending. For unfamiliar descriptions it can suggest a regular bill at a stable price. Short cycles with unfamiliar wording need four payments. Changing descriptions, missed dates, duplicate dates and large price swings can hide a real pattern. Regular shopping can resemble a bill. Check every suggestion. There is no model download, bank connection or external AI request.
+
+Run `node test/detection-sample.js` to check 32 fictional histories. It distinguishes a missed pattern, a wrong type and a false alarm. These examples helped refine the detector and do not measure accuracy on real accounts.
 
 ## Track bills and subscriptions
 
@@ -147,7 +169,7 @@ Wait for **Ready offline** at the bottom of the page. Open the same address in t
 
 **Save on device** stores your personal journal, schedules, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service.
 
-**Before upgrading**, close older tabs. Cuadra reads journal formats 1–5. Formats 1 and 2 open in USD, including existing budgets. Later formats keep their currencies, travel rates, repayments and custom categories where available. Existing purchases never create schedules automatically. Opening a journal leaves the original data untouched until a save. **The next save writes format 6. Builds before 0.10.0 cannot read it.** If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
+**Before upgrading**, close older tabs. Cuadra reads journal formats 1–6. Formats 1 and 2 open in USD, including existing budgets. Later formats keep their currencies, travel rates, repayments, custom categories, schedules and limits where available. Existing purchases never create schedules automatically. Opening a journal leaves the original data untouched until a save. **The next save writes format 7. Builds before 0.11.0 cannot read it.** If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
 
 ## Enter from a screenshot
 
@@ -181,7 +203,7 @@ For foreign expenses, Cuadra converts the total using exact integer ratios and r
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, subscription renewals, bill and receipt linking, category budgets, custom categories, offline category suggestions, refunds, full and partial repayments, shared wallets and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, recurring purchase detection and price reviews, subscription renewals, bill and receipt linking, category budgets, custom categories, offline category suggestions, refunds, full and partial repayments, shared wallets and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

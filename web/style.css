@@ -1036,7 +1036,8 @@ select#view-currency {
   color: #146646;
   border-color: currentColor;
 }
-#plan-notice {
+#plan-notice,
+#detection-notice {
   display: flex;
   width: 100%;
   justify-content: space-between;
@@ -1049,11 +1050,43 @@ select#view-currency {
   background: #e4eee4;
   color: #155237;
 }
-#plan-notice span b {
+#plan-notice span b,
+#detection-notice span b {
   margin-right: 10px;
 }
 #plan-notice time {
   white-space: nowrap;
+}
+.suggestions {
+  margin: 20px 0;
+}
+.suggestions h2 {
+  margin: 0;
+}
+#pattern-demo summary,
+#restore-hints {
+  color: #146646;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pattern-evidence {
+  font-size: 14px;
+  background: #eaf1e9;
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.pattern-evidence > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.higher {
+  color: #91380f;
+  font-weight: 600;
 }
 .plan-summary {
   display: grid;

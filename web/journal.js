@@ -11,7 +11,7 @@ import { categoryList, categoryName } from "./category-list.js";
 import { localDate, validDate } from "./calendar.js";
 import { restorePlanning, checkOccurrences } from "./schedules.js";
 
-export const journalVersion = 6;
+export const journalVersion = 7;
 export const storageKey = "cuadra.journal";
 export const budgetKey = (month, currency) => month + ":" + currency;
 export const reportKey = (day, source, base) => [day, source, base].join(":");
@@ -172,7 +172,7 @@ export function repaymentPlan(book, payment) {
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    [1, 2, 3, 4, 5, journalVersion].includes(saved.version) &&
+    [1, 2, 3, 4, 5, 6, journalVersion].includes(saved.version) &&
       Array.isArray(saved.books) &&
       saved.books.length,
   );
@@ -292,6 +292,7 @@ export function restore(text) {
         rateSource,
         income,
         occurrence,
+        hiddenHint,
         origins,
         items,
       }) => {
@@ -315,6 +316,16 @@ export function restore(text) {
           category,
           income,
         };
+        if (hiddenHint !== undefined) {
+          requireValid(
+            saved.version >= 7 &&
+              !index &&
+              !income &&
+              amount > 0 &&
+              ["repeat", "price"].includes(hiddenHint),
+          );
+          entry.hiddenHint = hiddenHint;
+        }
         if (occurrence !== undefined) {
           requireValid(
             saved.version >= 6 && occurrence && !income && amount > 0,

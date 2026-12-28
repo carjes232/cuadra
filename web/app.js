@@ -34,7 +34,9 @@ import {
   budgetView,
   scheduleForm,
   planningNotice,
+  detectionNotice,
 } from "./planning.js";
+import { detectRecurring } from "./detection.js";
 import { scheduleReport } from "./schedules.js";
 import { budgetKey, localDate, storageKey, validDate } from "./journal.js";
 import { journalStore } from "./storage.js";
@@ -419,6 +421,7 @@ function edit(entry, index, candidate = false, image = null) {
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
       const row = read(d);
+      delete row.hiddenHint;
       if (row.occurrence && (row.income || row.amount < 0))
         throw Error(
           "Unlink the charge in Bills & subscriptions before changing its type.",
@@ -844,6 +847,7 @@ function categoryReview(rows) {
 function personalView(panel, keepPeriod = false) {
   const data = dashboard(books, month, personal.combined);
   const report = scheduleReport(books, month);
+  const hints = tab === 2 ? [] : detectRecurring(books);
   function showPage(page, selected = month) {
     tab = page;
     month = selected;
@@ -854,6 +858,8 @@ function personalView(panel, keepPeriod = false) {
     books,
     data,
     report,
+    hints,
+    finish,
     form,
     promptForm,
     manageCategories,
@@ -890,12 +896,18 @@ function personalView(panel, keepPeriod = false) {
   else {
     content.innerHTML =
       overview(data, filter) +
+      detectionNotice(hints) +
       planningNotice(report) +
       (unlinked.length
         ? `<div class="unlinked">Excluded until you choose your share ${unlinked.map((b, i) => `<button data-link="${i}">${escape(b.title)} · Link me</button>`).join("")}</div>`
         : "") +
       `<div class="transactions">${breakdown(data, filter)}${activityList(data, filter, personal, source)}</div>`;
     $("#manage-categories").onclick = manageCategories;
+    if ($("#detection-notice"))
+      $("#detection-notice").onclick = () => {
+        showPage(1);
+        $("#suggestions").focus();
+      };
     if ($("#plan-notice"))
       $("#plan-notice").onclick = (event) =>
         showPage(1, event.currentTarget.dataset.billMonth);

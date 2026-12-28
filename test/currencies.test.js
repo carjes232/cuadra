@@ -253,7 +253,7 @@ test("legacy local data moves to USD only on save, with budgets and references i
     assert.equal(store.books[0].budgets["2026-05:USD"], 3000);
     assert.deepEqual(store.books[0].entries[0], { ...entry, currency: "USD" });
     store.save();
-    assert.equal(JSON.parse(db.get(storageKey)).version, 6);
+    assert.equal(JSON.parse(db.get(storageKey)).version, 7);
     assert.deepEqual(restore(db.get(storageKey)), store.books);
   }
 });

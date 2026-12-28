@@ -9,6 +9,7 @@ const files = new Map(
     "category-list.js",
     "calendar.js",
     "schedules.js",
+    "detection.js",
     "planning.js",
     "html.js",
     "repayments.js",

@@ -215,7 +215,7 @@ try {
   await select("[name=replacement]", "Road trip");
   await confirm();
   const data = await saved();
-  assert.equal(data.version, 6);
+  assert.equal(data.version, 7);
   assert.deepEqual(data.books[0].customCategories, ["Road trip"]);
   assert.ok(data.books.every((b) => b.entries[0].category === "Road trip"));
   assert.equal(await text("#spent"), "$19.00");

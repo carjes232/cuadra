@@ -10,7 +10,7 @@ export const cycles = {
   yearly: { label: "Yearly", months: 12, year: 1 },
 };
 
-const dayNumber = (date) => Date.parse(date) / 86400000;
+export const dayNumber = (date) => Date.parse(date) / 86400000;
 const monthNumber = (date) =>
   Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
 
@@ -32,12 +32,14 @@ export function dueAt(schedule, index) {
   return (
     month +
     "-" +
-    String(Math.min(length, Number(start.slice(8)))).padStart(2, "0")
+    String(
+      Math.min(length, schedule.billingDay ?? Number(start.slice(8))),
+    ).padStart(2, "0")
   );
 }
 
 // Jump directly to the first due date on or after a date, even for old bills.
-function firstIndex(schedule, date) {
+export function firstIndex(schedule, date) {
   if (date <= schedule.start) return 0;
   const { days, months } = cycles[schedule.frequency];
   if (days)
@@ -91,7 +93,28 @@ export function validateSchedule(raw, allowed) {
       new Set(skipped).size === skipped.length &&
       skipped.every((date) => matches(raw, date)),
   );
+  const extra = {};
+  // A detected series can start in February but normally renew on the 31st.
+  if (raw.billingDay !== undefined) {
+    requireValid(
+      cycles[frequency].months &&
+        Number.isInteger(raw.billingDay) &&
+        raw.billingDay > Number(start.slice(8)) &&
+        raw.billingDay <= 31 &&
+        dueAt(raw, 0) === start,
+    );
+    extra.billingDay = raw.billingDay;
+  }
+  if (raw.patternLabel !== undefined) {
+    requireValid(
+      typeof raw.patternLabel === "string" &&
+        raw.patternLabel.trim() &&
+        raw.patternLabel.length <= 120,
+    );
+    extra.patternLabel = raw.patternLabel;
+  }
   return {
+    ...extra,
     id,
     label,
     start,
@@ -117,6 +140,10 @@ export function restorePlanning(raw, allowed, version) {
     keys = new Set();
   return {
     schedules: schedules.map((s) => {
+      if (version < 7)
+        requireValid(
+          s.billingDay === undefined && s.patternLabel === undefined,
+        );
       const item = validateSchedule(s, allowed);
       requireValid(!ids.has(item.id));
       ids.add(item.id);
@@ -140,7 +167,7 @@ export function restorePlanning(raw, allowed, version) {
   };
 }
 
-function linksBySchedule(books) {
+export function linksBySchedule(books) {
   const links = new Map(books[0].schedules.map((s) => [s.id, new Map()]));
   for (const book of books)
     for (const entry of book.entries) {
@@ -266,7 +293,8 @@ export function candidates(personal, s, due, date, amount) {
       (e.occurrence?.id !== s.id || e.date === date) &&
       (e.amount === amount ||
         e.amount === s.amount ||
-        normalize(e.label) === normalize(s.label)) &&
+        normalize(e.label) === normalize(s.label) ||
+        (s.patternLabel && normalize(e.label) === normalize(s.patternLabel))) &&
       [due, date].some(
         (day) => Math.abs(dayNumber(day) - dayNumber(e.date)) <= 7,
       ),
