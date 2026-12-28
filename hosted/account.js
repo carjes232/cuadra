@@ -101,11 +101,11 @@ export async function openAccount() {
   panel.innerHTML = `<h2>Account</h2><p></p>
  <p>Free preview · Refresh to see edits from another device. Your journal is stored on the server. The operator can read it. Avoid sensitive data.</p>
  <button id="download">Export journal</button>
- <details><summary>Change password</summary>
+ <details id="change-settings"><summary>Change password</summary>
  <label>Current password<input id="current" type="password" autocomplete="current-password" maxlength="128"></label>
  <label>New password · 15–128 characters<input id="next" type="password" autocomplete="new-password" maxlength="128"></label>
  <button id="change-pass">Update and sign out everywhere</button></details>
- <details><summary>Delete account</summary>
+ <details id="delete-settings"><summary>Delete account</summary>
  <p>This permanently removes your account and journal from the live database and signs out all devices.</p>
  <label>Confirm password<input id="delete-pass" type="password" autocomplete="current-password" maxlength="128"></label>
  <button id="erase">Permanently delete account</button></details>
@@ -206,6 +206,54 @@ export async function openAccount() {
     }
   };
   $("#erase").onclick = () => end(true);
+  const manageGoogle = async (action) => {
+    const status = panel.querySelector("[role=alert]");
+    if (state.dirty) {
+      status.textContent = "Save your changes first.";
+      return;
+    }
+    if (
+      action === "delete" &&
+      !confirm("Continue to Google to permanently delete this account?")
+    )
+      return;
+    try {
+      const response = await post("google/start", {
+        action,
+        password: $("#link-password")?.value,
+      });
+      if (!response.ok) {
+        status.textContent = "Check your password or session and try again.";
+        return;
+      }
+      location.assign("/google/" + action);
+    } catch {
+      status.textContent = "Check your connection and try again.";
+    }
+  };
+  if (!data.password) {
+    $("#change-settings").remove();
+    $("#delete-settings").remove();
+  }
+  if (data.google && data.linked) {
+    $("#download").insertAdjacentHTML(
+      "afterend",
+      "<p>Google account linked</p>",
+    );
+    if (!data.password) {
+      $("#dismiss").insertAdjacentHTML(
+        "beforebegin",
+        '<button id="remove-google">Delete account with Google</button>',
+      );
+      $("#remove-google").onclick = () => manageGoogle("delete");
+    }
+  } else if (data.google && data.password) {
+    $("#download").insertAdjacentHTML(
+      "afterend",
+      '<details><summary>Link Google account</summary><label>Confirm your Cuadra password<input id="link-password" type="password" autocomplete="current-password" maxlength="128"></label><button id="link-google">Continue with Google</button></details>',
+    );
+    $("#link-google").onclick = () => manageGoogle("link");
+  }
   $("#retry").onclick = save;
   $("#connecting").remove();
   $("#workspace").hidden = false;

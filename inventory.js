@@ -15,7 +15,9 @@ const lines = Object.entries(packages)
         ? "development"
         : path.includes("tesseract.js")
           ? "receipt reader"
-          : "adapter",
+          : path === "node_modules/jose"
+            ? "adapter and optional sign-in"
+            : "adapter",
     ].join(" | "),
   );
 writeFileSync(

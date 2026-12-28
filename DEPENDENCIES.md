@@ -59,7 +59,7 @@ ip-address | 10.7.8 | MIT | adapter
 ipaddr.js | 1.9.1 | MIT | adapter
 is-promise | 4.0.0 | MIT | adapter
 isexe | 2.0.0 | ISC | adapter
-jose | 6.3.1 | MIT | adapter
+jose | 6.3.1 | MIT | adapter and optional sign-in
 json-schema-traverse | 1.0.0 | MIT | adapter
 json-schema-typed | 8.0.2 | BSD-2-Clause | adapter
 math-intrinsics | 1.1.0 | MIT | adapter

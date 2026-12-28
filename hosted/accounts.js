@@ -32,7 +32,11 @@ async function read(req, max) {
   fail(400);
 }
 
-export function accounts(file, origin) {
+export function accounts(
+  file,
+  origin,
+  { google, signup = true, passwords = true } = {},
+) {
   const db = new DatabaseSync(file);
   db.exec(`PRAGMA foreign_keys=ON;
     PRAGMA secure_delete=ON;
@@ -41,10 +45,24 @@ export function accounts(file, origin) {
       salt TEXT NOT NULL, verifier BLOB NOT NULL,
       journal TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
       plan TEXT NOT NULL DEFAULT 'free');
+    CREATE TABLE IF NOT EXISTS google_users (
+      subject TEXT PRIMARY KEY, owner INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE);
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       guard TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS expires_at ON sessions(expires);`);
+  // Older sessions were issued by the password flow. Retire disabled methods on restart.
+  if (
+    !db
+      .prepare("PRAGMA table_info(sessions)")
+      .all()
+      .some((column) => column.name === "method")
+  )
+    db.exec(
+      "ALTER TABLE sessions ADD COLUMN method TEXT NOT NULL DEFAULT 'password'",
+    );
+  if (!passwords) db.exec("DELETE FROM sessions WHERE method='password'");
+  if (!google) db.exec("DELETE FROM sessions WHERE method='google'");
   const rates = new Map();
   let busy = 0;
   function limit(key, max) {
@@ -100,6 +118,112 @@ export function accounts(file, origin) {
     if (!write && req.method !== "GET") fail(405);
     const current = session(req);
     const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress;
+    function signIn(id, method = "password") {
+      const value = token();
+      db.prepare("DELETE FROM sessions WHERE expires<=? OR hash=?").run(
+        Date.now(),
+        current?.hash ?? "",
+      );
+      db.prepare(
+        "INSERT INTO sessions(hash,owner,guard,expires,method) VALUES(?,?,?,?,?)",
+      ).run(digest(value), id, token(), Date.now() + lifetime * 1000, method);
+      set(res, value);
+      return send({ ok: true });
+    }
+    if (google && path.startsWith("/api/google/")) {
+      if (!write) fail(405);
+      limit("google:" + ip, 50);
+      const { action, credential, password: pass } = await read(req, 8192);
+      if (!["login", "link", "delete"].includes(action)) fail(400);
+      if (action === "login" ? current : !current) fail(403);
+      if (path === "/api/google/start") {
+        if (current && req.headers["x-journal-session"] !== current.guard)
+          fail(403);
+        if (action === "link") {
+          if (!passwords || typeof pass !== "string" || pass.length > 128)
+            fail(403);
+          limit("link:" + ip, 10);
+          const u = db
+            .prepare("SELECT salt, verifier FROM users WHERE id=?")
+            .get(current.owner);
+          if (
+            !u ||
+            !u.salt ||
+            !timingSafeEqual(u.verifier, await password(pass, u.salt)) ||
+            session(req)?.guard !== current.guard
+          )
+            fail(403);
+        }
+        return send(google.begin(res, action, current?.guard));
+      }
+      if (path === "/api/google/pending") {
+        const state = google.state(req);
+        if (!state || state.guard !== current?.guard || state.action !== action)
+          fail(403);
+        return send({ nonce: state.nonce, action });
+      }
+      if (path !== "/api/google/finish") fail(404);
+      let sub;
+      try {
+        sub = await google.finish(req, credential, current?.guard, action);
+      } catch {
+        fail(401);
+      }
+      if (current && session(req)?.guard !== current.guard) fail(401);
+      const linked = db
+        .prepare("SELECT owner FROM google_users WHERE subject=?")
+        .get(sub);
+      if (action === "delete") {
+        if (linked?.owner !== current.owner) fail(403);
+        db.prepare("DELETE FROM users WHERE id=?").run(current.owner);
+        set(res, "");
+        return send({ ok: true });
+      }
+      if (action === "link") {
+        if (
+          !db
+            .prepare(
+              "INSERT OR IGNORE INTO google_users(subject,owner) VALUES(?,?)",
+            )
+            .run(sub, current.owner).changes
+        )
+          fail(409);
+        return signIn(current.owner);
+      }
+      if (linked) return signIn(linked.owner, "google");
+      if (!signup) fail(403);
+      limit("register:" + ip, 8);
+      db.exec("BEGIN IMMEDIATE");
+      let id;
+      try {
+        id = db
+          .prepare(
+            "INSERT INTO users(name,salt,verifier,journal) VALUES(?,?,?,?)",
+          )
+          .run(
+            "member-" + token().slice(0, 14),
+            "",
+            randomBytes(64),
+            initial,
+          ).lastInsertRowid;
+        db.prepare("INSERT INTO google_users(subject,owner) VALUES(?,?)").run(
+          sub,
+          id,
+        );
+        db.exec("COMMIT");
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+      return signIn(id, "google");
+    }
+    if (
+      !passwords &&
+      ["/api/login", "/api/signup", "/api/password", "/api/delete"].includes(
+        path,
+      )
+    )
+      fail(404);
     if (write && ["/api/signup", "/api/login"].includes(path)) {
       const signup = path === "/api/signup";
       limit("ip:" + ip, 30);
@@ -133,23 +257,12 @@ export function accounts(file, origin) {
         id = insert.lastInsertRowid;
       } else if (
         !user ||
+        !user.salt ||
         !timingSafeEqual(user.verifier, key) ||
         !db.prepare("SELECT 1 FROM users WHERE id=? AND salt=?").get(id, salt)
       )
         fail(401);
-      const value = token();
-      db.prepare("DELETE FROM sessions WHERE expires<=? OR hash=?").run(
-        Date.now(),
-        current?.hash ?? "",
-      );
-      db.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(
-        digest(value),
-        id,
-        token(),
-        Date.now() + lifetime * 1000,
-      );
-      set(res, value);
-      return send({ ok: true });
+      return signIn(id);
     }
     if (!current) fail(401);
     const { owner, name, plan, guard } = current;
@@ -157,7 +270,21 @@ export function accounts(file, origin) {
       const row = db
         .prepare("SELECT revision,journal FROM users WHERE id=?")
         .get(owner);
-      return send({ name, plan, guard, ...row });
+      const linked = !!db
+        .prepare("SELECT 1 FROM google_users WHERE owner=?")
+        .get(owner);
+      const hasPassword = !!db
+        .prepare("SELECT salt FROM users WHERE id=?")
+        .get(owner).salt;
+      return send({
+        name,
+        plan,
+        guard,
+        google: !!google,
+        linked,
+        password: passwords && hasPassword,
+        ...row,
+      });
     }
     if (!write) fail(404);
     // A tab opened before another login must never write into that new session.
@@ -174,7 +301,11 @@ export function accounts(file, origin) {
       const u = db
         .prepare("SELECT salt,verifier FROM users WHERE id=?")
         .get(owner);
-      if (!u || !timingSafeEqual(u.verifier, await password(pass, u.salt)))
+      if (
+        !u ||
+        !u.salt ||
+        !timingSafeEqual(u.verifier, await password(pass, u.salt))
+      )
         fail(403);
       if (session(req)?.guard !== guard) fail(401);
       if (path === "/api/password") {
