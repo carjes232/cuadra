@@ -1,16 +1,49 @@
 # Cuadra
 
-Track your own spending and split a dinner, household bill or trip. See how much you paid, how much was yours and who owes whom. The browser demo uses fictional data, with no account or API keys.
+**Split a group bill and see your share in your personal budget.** Cuadra runs in your browser, works offline after setup and needs no account or API key.
 
-Start with personal spending and add groups when you need them. [Find recurring expenses](#find-recurring-expenses), [track subscriptions](#track-bills-and-subscriptions) and [budget by category](#set-category-budgets) in each currency. Local saving is optional. The optional [read-only MCP demo](MCP.md) can check fictional drafts and explain a fixed example. It cannot see your browser edits.
+[Download the 0.11.0 preview](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-0.11.0-preview.zip) · [21-second walkthrough (MP4)](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-dinner-EN.mp4) · [Run from source](#try-it-locally) · [Contribute](CONTRIBUTING.md)
+
+![Cuadra. I paid $90. I spent $30. A dinner for three leaves each guest with a $30 share.](docs/images/cuadra.png)
+
+**Use fictional details only.** This is a developer preview. Your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. There is no sync or account recovery. [Read about privacy and upgrades](#offline-use-and-local-saving).
 
 ## Try it locally
 
-Install Node.js 22.12 or newer. From a source checkout run `npm ci` once to install the receipt reader and other locked dependencies. Start Cuadra with `npm start` and open [Cuadra](http://127.0.0.1:4173) on the same computer. Press Ctrl+C in the terminal to stop.
+Install [Node.js](https://nodejs.org/) 22.12 or newer. Choose one way to start.
 
-If you have the preview ZIP with the reader included, extract it and run `npm start` from the extracted folder. Manual entry and the sample journal also work from source without installing packages.
+- **Preview ZIP** — Extract the whole archive. Open a terminal in the extracted `cuadra` folder and run `npm start`. The ZIP linked above includes the English and Spanish receipt reader.
+- **Source checkout** — Run the commands below. If you already have the source, start in the project folder with `npm ci`.
 
-**Use fictional details only.** This preview has no account recovery, encryption or sync. Your journal starts empty and stays in memory unless you choose **Save on device**. To try a prefilled group, choose **Load example**. It stays separate from your journal.
+```sh
+git clone https://github.com/carjes232/cuadra.git
+cd cuadra
+npm ci
+npm start
+```
+
+Open [Cuadra on this computer](http://127.0.0.1:4173). Press Ctrl+C in the terminal to stop the server. Manual entry and **Load example** also work from source without installing packages.
+
+## Try a shared dinner
+
+Start with an empty journal and USD. You paid for dinner for three. How much of your $60 budget is left?
+
+1. In **My spending**, choose **Set monthly budget** and enter `60`. Add a `Dinner` expense for `90` under **Food**. The dashboard shows $30 over budget.
+2. Choose **New group**, name it `Dinner` and enter `Me, Guest 1, Guest 2`. Choose **Me** under **Which person are you?** and create the group.
+3. Return to **My spending** using the menu above the title. **Edit** the dinner, choose the group under **Split with** and confirm that **Me** paid and all three people share the bill. Choose **Confirm edit**.
+4. The dinner now appears once. **Paid by me** shows $90, spending is $30 and **$30 is left**. Open **View group → Settle up** to see the two $30 repayments. Cuadra never sends money.
+
+| My spending | Dinner and suggested payments |
+| --- | --- |
+| ![Personal dashboard with a $30 share, $90 paid and $30 left in the budget](docs/images/my-spending.png) | ![A single $30 share of a $90 dinner](docs/images/dinner.png)<br>![Guest 1 and Guest 2 each owe the payer $30](docs/images/settle-up.png) |
+
+## Explore the preview
+
+- [Review overlapping charges](#replay-the-example) in a separate practice journal. Decide whether identical metro fares are a repeated ride or a duplicate.
+- [Scan a fictional receipt](#read-a-receipt) in English or Spanish and confirm each draft before posting.
+- [Plan a trip in two currencies](#try-a-trip-with-two-currencies) or [record a repayment](#record-a-repayment) without changing your spending.
+- [Find recurring expenses](#find-recurring-expenses), [track subscriptions](#track-bills-and-subscriptions) and [budget by category](#set-category-budgets).
+- [Try the read-only MCP demo](MCP.md) with fictional drafts. It cannot see your browser journal.
 
 ## Try the personal dashboard
 
@@ -137,12 +170,7 @@ Choose **AI inbox → Try a sample**. Open the $54 receipt, choose **Me** as pay
 
 This example uses an offline replay. **Add documents** also accepts structured responses and offers a separate browser AI option when available. See the [walkthrough, sample JSON and limitations](INBOX.md).
 
-## Try a shared dinner
-
-1. In **My spending**, choose USD and **Set monthly budget** and enter $60. Add a $90 dinner under **Food**. Your spending is $30 over budget.
-2. Choose **New group** and enter a title and three different fictional participants separated by commas. Choose **Include my share**, select the first participant and save.
-3. Return to **My spending** using the menu above the title. Edit the dinner and select the new group under **Split with**. Check the payer and the people sharing it, then confirm. The transaction moves to the group.
-4. You paid $90. Your share is $30. You now have $30 of your budget left. Open **View group → Settle up** to see two suggested payments of $30 each. Cuadra cannot move money.
+## Personal and group spending
 
 Date each entry and categorize expenses and refunds. Change the month to review activity or set a different budget. Spending includes your own entries plus your share of linked groups. **Paid by me** includes the full charges you covered. Refunds reduce the corresponding figures. Income stays separate. The journal does not reconcile bank balances or calculate available cash. Repayments affect group balances only.
 
