@@ -1,3 +1,6 @@
+.home-link {
+  color: white;
+}
 * {
   box-sizing: border-box;
 }
@@ -1217,4 +1220,18 @@ select#view-currency {
   .planner article .row-actions button {
     padding-inline: 8px;
   }
+}
+[data-account] #storage {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-account] #ledger {
+  flex-basis: 12rem;
+}
+[data-account] #logout {
+  font-size: 14px;
+}
+[data-account] summary {
+  margin: 1rem 0;
+  cursor: pointer;
 }

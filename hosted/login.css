@@ -1,0 +1,150 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #faf9f3;
+  color: #153c31;
+  font: 16px/1.5 system-ui;
+  margin: 0;
+}
+header,
+main,
+footer {
+  max-width: 1120px;
+  margin: auto;
+  padding: 24px 5vw;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header strong {
+  font-size: 25px;
+  letter-spacing: -1px;
+}
+a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+main {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 6vw;
+  min-height: 75vh;
+}
+h1,
+h2 {
+  font: normal clamp(32px, 4.3vw, 62px)/1.06 Georgia;
+  margin: 20px 0;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: 36px;
+  margin-top: 0;
+}
+small {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  font-weight: 750;
+}
+p {
+  color: #50665e;
+}
+article {
+  background: #153c31;
+  color: #faf9f3;
+  border-radius: 18px;
+  padding: 20px 26px;
+  max-width: 395px;
+  margin-top: 32px;
+  font-variant-numeric: tabular-nums;
+}
+article div {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+}
+article div:last-child {
+  border-top: 1px dashed #78958a;
+  margin-top: 10px;
+  padding-top: 14px;
+  color: #b9f8c4;
+}
+.card {
+  background: white;
+  border: 1px solid #dce4d9;
+  padding: clamp(22px, 3vw, 42px);
+  border-radius: 24px;
+  box-shadow: 0 12px 36px #153c3109;
+}
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 14px 0;
+}
+input,
+button {
+  width: 100%;
+  border: 1px solid #bdcdc3;
+  border-radius: 10px;
+  font: normal 16px system-ui;
+  padding: 13px;
+  margin-top: 6px;
+  color: inherit;
+}
+button {
+  background: #153c31;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.6;
+}
+#switch {
+  color: #153c31;
+  background: white;
+  margin-top: 12px;
+}
+[data-closed] #switch {
+  display: none;
+}
+[role="alert"] {
+  color: #a13012;
+}
+.card p,
+footer {
+  font-size: 14px;
+}
+.demo {
+  text-align: center;
+  margin: 24px 0 0;
+}
+@media (max-width: 740px) {
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 8px;
+    gap: 12px;
+  }
+  article,
+  small {
+    display: none;
+  }
+  h1 {
+    margin: 6px 0;
+  }
+  header {
+    padding-block: 16px;
+  }
+  h2 {
+    font-size: 28px;
+  }
+  footer {
+    text-align: center;
+  }
+}

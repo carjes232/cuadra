@@ -85,7 +85,7 @@ export function setupOffline(openReceipt, add) {
   if ("serviceWorker" in navigator) {
     status.textContent = "Preparing offline access…";
     navigator.serviceWorker
-      .register("/sw.js")
+      .register(location.pathname === "/demo/" ? "/demo/sw.js" : "/sw.js")
       .then(() => navigator.serviceWorker.ready)
       .then(() => {
         status.textContent = "Ready offline";

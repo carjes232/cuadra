@@ -1,0 +1,236 @@
+import { DatabaseSync } from "node:sqlite";
+import { randomBytes, createHash, timingSafeEqual, scrypt } from "node:crypto";
+import { promisify } from "node:util";
+import { journalVersion, personalBook, restore } from "../web/journal.js";
+
+const derive = promisify(scrypt);
+const token = () => randomBytes(32).toString("hex");
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const lifetime = 7 * 86400;
+const initial = JSON.stringify({
+  version: journalVersion,
+  books: [personalBook()],
+});
+const cookie = "__Host-cuadra";
+const fail = (status) => {
+  throw Object.assign(new Error("Request failed"), { status });
+};
+
+async function read(req, max) {
+  if (req.headers["content-type"] !== "application/json") fail(415);
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > max) fail(413);
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch {}
+  fail(400);
+}
+
+export function accounts(file, origin) {
+  const db = new DatabaseSync(file);
+  db.exec(`PRAGMA foreign_keys=ON;
+    PRAGMA secure_delete=ON;
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL,
+      salt TEXT NOT NULL, verifier BLOB NOT NULL,
+      journal TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0,
+      plan TEXT NOT NULL DEFAULT 'free');
+    CREATE TABLE IF NOT EXISTS sessions (
+      hash TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      guard TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS expires_at ON sessions(expires);`);
+  const rates = new Map();
+  let busy = 0;
+  function limit(key, max) {
+    const window = Math.floor(Date.now() / 600000);
+    if (rates.get(key)?.window !== window) {
+      if (rates.size >= 10000) {
+        for (const [k, v] of rates) if (v.window !== window) rates.delete(k);
+        if (rates.size >= 10000) fail(429);
+      }
+      rates.set(key, { window, count: 0 });
+    }
+    if (++rates.get(key).count > max) fail(429);
+  }
+  async function password(pass, salt) {
+    if (busy >= 2) fail(429);
+    busy++;
+    try {
+      return await derive(pass, salt, 64, {
+        N: 32768,
+        r: 8,
+        p: 3,
+        maxmem: 48 * 1024 * 1024,
+      });
+    } finally {
+      busy--;
+    }
+  }
+  function session(req) {
+    const value = req.headers.cookie?.match(
+      /(?:^|; *)__Host-cuadra=([a-f0-9]{64})(?:;|$)/,
+    )?.[1];
+    if (!value) return;
+    return db
+      .prepare(
+        "SELECT owner,guard,hash,name,plan FROM sessions JOIN users ON users.id=owner WHERE hash=? AND expires>?",
+      )
+      .get(digest(value), Date.now());
+  }
+  function set(res, value) {
+    res.setHeader(
+      "Set-Cookie",
+      `${cookie}=${value}; Path=/; Max-Age=${value ? lifetime : 0}; Secure; HttpOnly; SameSite=Lax`,
+    );
+  }
+  async function api(req, res, path) {
+    const send = (data) => res.end(JSON.stringify(data));
+    const write = req.method === "POST";
+    const expected =
+      origin === "http://127.0.0.1"
+        ? origin + ":" + req.socket.localPort
+        : origin;
+    if (write && req.headers.origin !== expected) fail(403);
+    if (!write && req.method !== "GET") fail(405);
+    const current = session(req);
+    const ip = req.headers["cf-connecting-ip"] || req.socket.remoteAddress;
+    if (write && ["/api/signup", "/api/login"].includes(path)) {
+      const signup = path === "/api/signup";
+      limit("ip:" + ip, 30);
+      if (signup) limit("register:" + ip, 8);
+      const body = await read(req, 2048);
+      const name =
+        typeof body.name === "string" ? body.name.trim().toLowerCase() : "";
+      const pass = body.password;
+      if (
+        !/^[a-z0-9_-]{3,32}$/.test(name) ||
+        typeof pass !== "string" ||
+        pass.length < 15 ||
+        pass.length > 128 ||
+        !pass.trim()
+      )
+        fail(400);
+      limit("name:" + name, 15);
+      const user = db
+        .prepare("SELECT id,salt,verifier FROM users WHERE name=?")
+        .get(name);
+      const salt = user?.salt ?? token();
+      const key = await password(pass, salt);
+      let id = user?.id;
+      if (signup) {
+        const insert = db
+          .prepare(
+            "INSERT OR IGNORE INTO users(name,salt,verifier,journal) VALUES(?,?,?,?)",
+          )
+          .run(name, salt, key, initial);
+        if (!insert.changes) fail(409);
+        id = insert.lastInsertRowid;
+      } else if (
+        !user ||
+        !timingSafeEqual(user.verifier, key) ||
+        !db.prepare("SELECT 1 FROM users WHERE id=? AND salt=?").get(id, salt)
+      )
+        fail(401);
+      const value = token();
+      db.prepare("DELETE FROM sessions WHERE expires<=? OR hash=?").run(
+        Date.now(),
+        current?.hash ?? "",
+      );
+      db.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(
+        digest(value),
+        id,
+        token(),
+        Date.now() + lifetime * 1000,
+      );
+      set(res, value);
+      return send({ ok: true });
+    }
+    if (!current) fail(401);
+    const { owner, name, plan, guard } = current;
+    if (!write && path === "/api/journal") {
+      const row = db
+        .prepare("SELECT revision,journal FROM users WHERE id=?")
+        .get(owner);
+      return send({ name, plan, guard, ...row });
+    }
+    if (!write) fail(404);
+    // A tab opened before another login must never write into that new session.
+    if (req.headers["x-journal-session"] !== guard) fail(403);
+    if (path === "/api/logout") {
+      db.prepare("DELETE FROM sessions WHERE hash=?").run(current.hash);
+      set(res, "");
+      return send({ ok: true });
+    }
+    if (path === "/api/delete" || path === "/api/password") {
+      limit("delete:" + ip, 10);
+      const { password: pass, next } = await read(req, 2048);
+      if (typeof pass !== "string" || pass.length > 128) fail(400);
+      const u = db
+        .prepare("SELECT salt,verifier FROM users WHERE id=?")
+        .get(owner);
+      if (!u || !timingSafeEqual(u.verifier, await password(pass, u.salt)))
+        fail(403);
+      if (session(req)?.guard !== guard) fail(401);
+      if (path === "/api/password") {
+        if (
+          typeof next !== "string" ||
+          next.length < 15 ||
+          next.length > 128 ||
+          !next.trim() ||
+          next === pass
+        )
+          fail(400);
+        const salt = token(),
+          verifier = await password(next, salt);
+        if (session(req)?.guard !== guard) fail(401);
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          if (
+            !db
+              .prepare(
+                "UPDATE users SET salt=?,verifier=? WHERE id=? AND salt=?",
+              )
+              .run(salt, verifier, owner, u.salt).changes
+          )
+            fail(409);
+          db.prepare("DELETE FROM sessions WHERE owner=?").run(owner);
+          db.exec("COMMIT");
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      } else db.prepare("DELETE FROM users WHERE id=?").run(owner);
+      set(res, "");
+      return send({ ok: true });
+    }
+    if (path !== "/api/journal") fail(404);
+    limit("write:" + owner, 300);
+    const { revision, journal } = await read(req, 1024 * 1024);
+    if (session(req)?.guard !== guard) fail(401);
+    if (!Number.isSafeInteger(revision) || typeof journal !== "string")
+      fail(400);
+    let cleaned;
+    try {
+      const books = restore(journal);
+      cleaned = JSON.stringify({ version: journalVersion, books });
+    } catch {
+      fail(422);
+    }
+    if (
+      !db
+        .prepare(
+          "UPDATE users SET journal=?,revision=revision+1 WHERE id=? AND revision=?",
+        )
+        .run(cleaned, owner, revision).changes
+    )
+      fail(409);
+    send({ revision: revision + 1 });
+  }
+  return { session, api, close: () => db.close() };
+}
