@@ -15,6 +15,38 @@ Open [the sign-in page](http://127.0.0.1:4174) on the same computer. Create a te
 
 The first run creates the database and schema. Keep one server process per database. The default path is `data/cuadra.sqlite` under the working directory. For an installation you intend to keep, set `CUADRA_DB` to an absolute path on persistent local storage outside the checkout **before** creating accounts. Keep the directory private to the service user.
 
+## Choose sign-in options
+
+These environment variables apply to `npm run host`. Restart after changing them. For a standalone offline demo you can also keep using `npm start`.
+
+| Experience | Configuration |
+| --- | --- |
+| Local demo at the main address, no sign-in or database access | `CUADRA_ACCOUNTS=off` |
+| Usernames and passwords | Default, no Google configuration needed |
+| Passwords and Google | Set `CUADRA_GOOGLE_CLIENT_ID` |
+| Google only | Set the client ID and `CUADRA_PASSWORD=off` |
+| Hide Google without removing the client ID | `CUADRA_GOOGLE=off` |
+| Existing users only | `CUADRA_SIGNUP=closed` |
+
+With no enabled sign-in method the main URL opens `/demo/` and account endpoints return 404. Demo saves stay in the visitor's browser. Switching off accounts leaves the database untouched. Existing unexpired sessions may resume if accounts are re-enabled. Check that users have another way to sign in before disabling a provider. Password-only accounts cannot use Google until linked. Google-only accounts need Google to return. Closing registration still permits existing users to link Google.
+
+### Optional Google sign-in
+
+1. Configure the audience, test users if required and branding in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Create a **Web application** OAuth client.
+2. Add the exact browser origin to **Authorized JavaScript origins**. For example, use `https://expenses.example.org` without a path or trailing slash. Use a hostname that Google accepts. A private network or internal hostname may need password sign-in instead.
+3. Set the Web client ID in your service configuration. This [browser popup flow](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid) needs no client secret, redirect URI or Google API access tokens. Do not commit deployment values.
+
+```sh
+export CUADRA_ORIGIN=https://expenses.example.org
+export CUADRA_GOOGLE_CLIENT_ID='REPLACE_WITH_WEB_CLIENT_ID'
+npm run host
+```
+
+Open a private browser window and choose **Continue with Google**. A first sign-in creates a new journal when registration is open. To keep an existing journal, sign in with the password first, open **Account → Link Google account**, confirm that password and choose the Google account. Cuadra never merges journals by email. A Google account already attached to another journal cannot be linked again.
+
+Test a second sign-in and verify the same journal opens before disabling passwords. To restore password-only mode, set `CUADRA_GOOGLE=off` and remove `CUADRA_PASSWORD=off`. If the Google button fails, check the browser origin, test-user permissions, popup settings and any extra proxy security headers.
+
+
 ## Access from other devices
 
 Use a dedicated HTTPS hostname at the root of the site. Keep the app bound to loopback. Use a reverse proxy on the same machine and avoid exposing the origin port directly. The origin must match the browser URL exactly, including any nonstandard port, with no trailing slash or path. Restart the app after changing environment variables. The examples below use a POSIX shell.
@@ -50,7 +82,7 @@ For a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/netwo
 
 - `PORT` defaults to 4174. `CUADRA_ORIGIN` defaults to the matching HTTP loopback URL.
 - Registration starts open. Set `CUADRA_SIGNUP=closed` to keep existing logins and the demo while refusing new registrations. Restart after the initial users register.
-- Usernames are case insensitive, 3–32 ASCII letters, digits, hyphens or underscores. Passwords require 15–128 characters. Keep them in a password manager. There is no email verification or forgotten-password recovery.
+- Password account usernames are case insensitive, 3–32 ASCII letters, digits, hyphens or underscores. Passwords require 15–128 characters. Keep them in a password manager. There is no password reset by email.
 - Under **Account**, export the current journal as unencrypted JSON, change your password to revoke all sessions or delete your account and journal from the live database. **Sign out** ends the current session. Sessions expire after seven days. Other open pages may still display data already loaded.
 - Each account owns one journal including its groups. Group participants are labels, independent of logins. There is no shared editing, payment collection or paid plan. The server assigns the free plan on creation.
 - Signed-in changes require a network connection. The server accepts a journal request of up to 1 MiB and checks the saved revision. If another device saved first, export unsaved edits before refreshing. There is no automatic merge or JSON reimport. The demo keeps optional browser saves separate and caches only its public shell and assets.

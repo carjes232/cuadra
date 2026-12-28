@@ -10,6 +10,8 @@
 
 **Use fictional details only.** This is a developer preview. In the demo, your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. Signed-in journals save to the host and are readable by its operator. There is no password recovery. [Read about privacy and upgrades](#offline-use-and-local-saving).
 
+**Self-hosting options** · Choose passwords, Google sign-in, both, or a demo without accounts. [Configure sign-in](HOSTING.md#choose-sign-in-options). Google sign-in stays hidden until configured.
+
 ## Try it locally
 
 Install [Node.js](https://nodejs.org/) 22.12 or newer. Choose one way to start.

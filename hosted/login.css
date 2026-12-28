@@ -148,3 +148,19 @@ footer {
     text-align: center;
   }
 }
+.provider {
+  display: block;
+  padding: 13px;
+  text-align: center;
+  border: 1px solid #9db5a9;
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 600;
+}
+.provider:hover {
+  background: #e8f4eb;
+}
+.identity {
+  margin: 6vh auto;
+  width: min(92%, 450px);
+}

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.13.0
+
+- Enable Google sign-in with a Web client ID. Existing users can link Google after confirming their password.
+- Choose Google-only, password-only or demo-only hosting. Turning accounts off keeps the database and hides sign-in and account controls.
+
 ## 0.12.0
 
 - Run an optional account server with SQLite, sign-in, per-account journals, export, password changes and account deletion. Refresh to see changes from another device. Stale saves are refused.

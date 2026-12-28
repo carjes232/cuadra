@@ -8,8 +8,8 @@ import { hosted } from "../hosted/server.js";
 
 const origin = "https://preview.example";
 const password = () => randomBytes(20).toString("hex");
-async function start(t, file = ":memory:", signup = true) {
-  const server = hosted({ origin, file, signup });
+async function start(t, file = ":memory:", signup = true, settings = {}) {
+  const server = hosted({ origin, file, signup, ...settings });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = "http://127.0.0.1:" + server.address().port;
   const close = () => new Promise((resolve) => server.close(resolve));
@@ -33,7 +33,13 @@ async function start(t, file = ":memory:", signup = true) {
     assert.match(r.headers.get("cache-control"), /no-store/);
     if (!r.ok) return;
     const data = await r.json();
-    if (action === "login" || action === "signup") {
+    if (action === "google/start")
+      return { ...data, challenge: r.headers.get("set-cookie").split(";")[0] };
+    if (
+      action === "login" ||
+      action === "signup" ||
+      (action === "google/finish" && body.action !== "delete")
+    ) {
       const cookie = r.headers.get("set-cookie");
       assert.match(
         cookie,
@@ -118,4 +124,153 @@ test("Anonymous browsing stays outside the account and database", async (t) => {
   assert.equal((await fetch(base + "/demo")).url, base + "/demo/");
   for (let i = 0; i < 8; i++) await api("signup", 400, {});
   await api("signup", 429, {});
+});
+
+import { generateKeyPair, SignJWT } from "jose";
+import { verifyGoogle } from "../hosted/google.js";
+const googleClient = "123456789-test.apps.googleusercontent.com";
+const { privateKey, publicKey } = await generateKeyPair("RS256");
+const verifyIdentity = (jwt, id, nonce) =>
+  verifyGoogle(jwt, id, nonce, publicKey);
+const googleConfig = { googleClient, verifyIdentity };
+const sign = (nonce, sub = "example-1", extra = {}) =>
+  new SignJWT({
+    nonce,
+    sub,
+    iss: "https://accounts.google.com",
+    aud: googleClient,
+    ...extra,
+  })
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuedAt()
+    .setExpirationTime("2m")
+    .sign(privateKey);
+
+async function google(api, action, who = {}, pass, subject, status = 200) {
+  const { challenge, nonce } = await api(
+    "google/start",
+    200,
+    { action, password: pass },
+    who,
+  );
+  const session = {
+    ...who,
+    cookie: [who.cookie, challenge].filter(Boolean).join("; "),
+  };
+  const body = { action, credential: await sign(nonce, subject) };
+  const result = await api("google/finish", status, body, session);
+  await api(
+    "google/finish",
+    status === 200 && action !== "login" ? 403 : 401,
+    body,
+    session,
+  );
+  return result;
+}
+test("Google credential verification checks client, issuer, nonce and expiry", async () => {
+  assert.equal(
+    await verifyIdentity(await sign("n"), googleClient, "n"),
+    "example-1",
+  );
+  for (const extra of [
+    { aud: "wrong" },
+    { iss: "https://other.example" },
+    { azp: "other" },
+    { nonce: "wrong" },
+  ]) {
+    await assert.rejects(
+      verifyIdentity(await sign("n", "sample", extra), googleClient, "n"),
+    );
+  }
+  const bad = await new SignJWT({
+    nonce: "n",
+    sub: "sample",
+    iss: "accounts.google.com",
+    aud: googleClient,
+  })
+    .setIssuedAt()
+    .setExpirationTime(1)
+    .setProtectedHeader({ alg: "RS256" })
+    .sign(privateKey);
+  await assert.rejects(verifyIdentity(bad, googleClient, "n"));
+});
+test("Disabled methods disappear from both HTML and HTTP routes", async (t) => {
+  const normal = await start(t);
+  assert.doesNotMatch(await (await fetch(normal.base)).text(), /google/i);
+  assert.equal((await fetch(normal.base + "/identity.js")).status, 404);
+  await normal.api("google/start", 404, { action: "login" });
+  const demo = await start(t, ":memory:", true, {
+    ...googleConfig,
+    enabled: false,
+  });
+  const r = await fetch(demo.base);
+  assert.equal(r.url, demo.base + "/demo/");
+  assert.doesNotMatch(await r.text(), /Back to Cuadra|Sign in|Google/i);
+  for (const path of [
+    "/api/journal",
+    "/app",
+    "/api/login",
+    "/login.js",
+    "/google/login",
+    "/api/google/start",
+    "/account.js",
+  ])
+    assert.equal((await fetch(demo.base + path)).status, 404);
+  const only = await start(t, ":memory:", true, {
+    ...googleConfig,
+    passwords: false,
+  });
+  const html = await (await fetch(only.base)).text();
+  assert.match(html, /Continue with Google/);
+  assert.doesNotMatch(html, /type="password"|login.js/);
+  await only.api("login", 404, {});
+  const a = await google(only.api, "login");
+  assert.ok(a.linked && !a.password);
+  await google(only.api, "delete", a, undefined, "other", 403);
+  await google(only.api, "delete", a);
+  await only.api("journal", 401, null, a);
+});
+test("Linking requires a password, retains the account and works after signup closes", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "cuadra-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "db.sqlite");
+  const { api, close } = await start(t, file, true, googleConfig);
+  const pass = password();
+  const a = await api("signup", 200, { name: "existing", password: pass });
+  await api("google/start", 403, { action: "link", password: "incorrect" }, a);
+  const linked = await google(api, "link", a, pass);
+  assert.equal(linked.name, a.name);
+  const other = await api("signup", 200, { name: "second", password: pass });
+  await google(api, "link", other, pass, undefined, 409);
+  await close();
+  const closed = await start(t, file, false, googleConfig);
+  const again = await google(closed.api, "login");
+  assert.equal(again.name, a.name);
+  await google(closed.api, "login", {}, null, "unknown", 403);
+});
+
+test("Upgrading the original sessions table keeps a password session and journal", async (t) => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const root = mkdtempSync(join(tmpdir(), "cuadra-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "test.sqlite");
+  const local = await start(t, file);
+  const owner = await local.api("signup", 200, {
+    name: "before",
+    password: password(),
+  });
+  await local.close();
+  const old = new DatabaseSync(file);
+  old.exec("ALTER TABLE sessions DROP COLUMN method");
+  old.close();
+  const updated = await start(t, file, true, googleConfig);
+  const kept = await updated.api("journal", 200, null, owner);
+  assert.equal(kept.journal, owner.journal);
+  assert.equal(kept.name, "before");
+  await updated.close();
+  const restricted = await start(t, file, true, {
+    ...googleConfig,
+    passwords: false,
+  });
+  await restricted.api("journal", 401, null, owner);
 });

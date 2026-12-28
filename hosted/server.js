@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { server as local, files } from "../server.js";
+import { googleFlow } from "./google.js";
 import { accounts } from "./accounts.js";
 
 const read = (name) => readFileSync(new URL(name, import.meta.url));
@@ -56,10 +57,9 @@ const assets = new Map([
   ["/login.js", [js, read("login.js")]],
   ["/account.js", [js, read("account.js")]],
   ["/login.css", ["text/css", read("login.css")]],
-  ["/demo/", [html, demoPage]],
+
   ["/app.webmanifest", ["application/manifest+json", JSON.stringify(manifest)]],
   ["/sw.js", [js, retired]],
-  ["/demo/sw.js", [js, files.get("/sw.js")]],
 ]);
 
 export function hosted({
@@ -68,6 +68,10 @@ export function hosted({
   trustCloudflare = false,
   signup = true,
   notices,
+  enabled = true,
+  passwords = true,
+  googleClient = "",
+  verifyIdentity,
 }) {
   const url = new URL(origin);
   if (
@@ -76,9 +80,46 @@ export function hosted({
       !(url.protocol === "http:" && url.hostname === "127.0.0.1"))
   )
     throw Error("Set a valid HTTPS origin without a trailing slash");
-  const auth = accounts(file, origin);
+  if (
+    enabled &&
+    googleClient &&
+    !/^[0-9]+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i.test(googleClient)
+  )
+    throw Error("Invalid Google Web client ID");
+  const google =
+    enabled && googleClient ? googleFlow(googleClient, verifyIdentity) : null;
+  const auth =
+    enabled && (passwords || google)
+      ? accounts(file, origin, { google, signup, passwords })
+      : null;
+  const landing = auth
+    ? demoPage
+    : page.replace(
+        "  <main>",
+        "  <main><small>Local demo · Use fictional data only. Saves stay in this browser.</small>",
+      );
+  const worker = Buffer.concat([
+    Buffer.from(auth ? "/* accounts */\n" : "/* demo only */\n"),
+    files.get("/sw.js"),
+  ]);
+  const googleScript = read("identity.js");
+
   const login = read("login.html")
     .toString()
+    .replace(/<form method="post">[\s\S]*?<p class="demo">/, (block) =>
+      passwords ? block : '<p class="demo">',
+    )
+    .replace(
+      "<h2>Sign in</h2>",
+      google
+        ? '<h2>Sign in</h2><a class="provider" href="/google/login">Continue with Google</a>' +
+            (passwords ? '<p class="demo">or use your password</p>' : "")
+        : "<h2>Sign in</h2>",
+    )
+    .replace(
+      '<script type="module" src="/login.js"></script>',
+      passwords ? '<script type="module" src="/login.js"></script>' : "",
+    )
     .replace("data-signup", signup ? "data-signup" : "data-closed")
     .replace(
       "<!--licenses-->",
@@ -113,6 +154,17 @@ export function hosted({
     if (url.protocol === "https:")
       res.setHeader("Strict-Transport-Security", "max-age=86400");
     try {
+      if (!auth && ["/", "/index.html"].includes(path))
+        return redirect("/demo/");
+      if (
+        !auth &&
+        (path.startsWith("/api/") ||
+          ["/app", "/account.js", "/login.js", "/login.css"].includes(path))
+      )
+        return res.writeHead(404).end();
+      if (!passwords && path === "/login.js") return res.writeHead(404).end();
+      if (!google && path.startsWith("/api/google/"))
+        return res.writeHead(404).end();
       if (path.startsWith("/api/")) {
         res.setHeader("Content-Type", "application/json");
         if (!trustCloudflare) delete req.headers["cf-connecting-ip"];
@@ -123,6 +175,41 @@ export function hosted({
       }
       if (!["GET", "HEAD"].includes(req.method))
         return res.writeHead(405).end();
+      if (path === "/demo/") return send(html, landing);
+      if (path === "/demo/sw.js") return send(js, worker);
+      if (google && path === "/identity.js") return send(js, googleScript);
+      if (
+        google &&
+        ["/google/login", "/google/link", "/google/delete"].includes(path)
+      ) {
+        const action = path.split("/").pop();
+        if (Boolean(auth.session(req)) !== (action !== "login"))
+          return redirect("/");
+        const title = {
+          login: "Continue with Google",
+          link: "Link your Google account",
+          delete: "Confirm account deletion",
+        }[action];
+        const note = {
+          login: signup
+            ? "New here? Signing in creates a free journal. Already have a password account? Sign in with it first and link Google under Account."
+            : "Registration is closed. Use a previously linked Google account.",
+          link: "Choose the Google account you want to use for this journal.",
+          delete:
+            "Choose the linked Google account to permanently delete this journal and account.",
+        }[action];
+        res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+        res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+        res.setHeader(
+          "Content-Security-Policy",
+          "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
+        );
+        return send(
+          html,
+          `<!doctype html><html lang="en" data-client="${googleClient}" data-action="${action}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cuadra · ${title}</title><link rel="stylesheet" href="/login.css">
+        <header><strong>◩ Cuadra</strong><a href="/">Back to Cuadra</a></header><section class="card identity"><h2>${title}</h2><p>${note}</p><div id="google"></div><p role="alert"></p><p>Cuadra stores your Google account identifier. The server operator can read saved journals. Use fictional details during the preview.</p><a href="/">Cancel</a></section><script type="module" src="/identity.js"></script></html>`,
+        );
+      }
       if (path === "/demo") return redirect("/demo/");
       if (path === "/index.html") return redirect("/");
       if (path === "/")
@@ -141,14 +228,15 @@ export function hosted({
       res.end("{}");
     }
   });
-  server.on("close", auth.close);
+  if (auth) server.on("close", auth.close);
   return server;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   process.umask(0o077);
   const port = Number(process.env.PORT || 4174);
   const file = resolve(process.env.CUADRA_DB || "data/cuadra.sqlite");
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const enabled = process.env.CUADRA_ACCOUNTS !== "off";
+  if (enabled) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const origin = process.env.CUADRA_ORIGIN || "http://127.0.0.1:" + port;
   const notices = process.env.CUADRA_NOTICES
     ? readFileSync(process.env.CUADRA_NOTICES)
@@ -157,6 +245,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     file,
     origin,
     notices,
+    enabled,
+    passwords: process.env.CUADRA_PASSWORD !== "off",
+    googleClient:
+      process.env.CUADRA_GOOGLE === "off"
+        ? ""
+        : process.env.CUADRA_GOOGLE_CLIENT_ID?.trim(),
     trustCloudflare: process.env.CUADRA_PROXY === "cloudflare",
     signup: process.env.CUADRA_SIGNUP !== "closed",
   }).listen(port, "127.0.0.1", () =>

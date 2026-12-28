@@ -1,6 +1,6 @@
 {
   "name": "cuadra",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -14,12 +14,13 @@
     "smoke": "node test/browser.js && node test/pwa.js && node test/inbox-browser.js && node test/receipt-browser.js && node test/currency-browser.js && node test/travel-browser.js && node test/rate-browser.js && node test/dashboard-browser.js && node test/repayments-browser.js && node test/planning-browser.js && node test/detection-browser.js",
     "refresh": "node fixtures.js && node inventory.js",
     "host": "node hosted/server.js",
-    "test:hosted": "node --test test/hosted-api.js && node test/hosted-browser.js"
+    "test:hosted": "node --test test/hosted-api.js && node test/hosted-browser.js && node test/google-browser.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/spa": "1.0.0",
+    "jose": "6.3.1",
     "tesseract.js-core": "6.1.2",
     "zod": "4.6.7"
   },
