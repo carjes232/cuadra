@@ -28,7 +28,7 @@ export function money(value, code) {
   const grouped = digits.replace(/\B(?=(\d{3})+\.)/g, ",");
   return (
     (value < 0 ? "−" : "") +
-    (code === "USD" ? "$" + digits : code + " " + grouped)
+    (code === "USD" ? "$" + grouped : code + " " + grouped)
   );
 }
 

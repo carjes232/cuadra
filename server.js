@@ -5,6 +5,8 @@ const files = new Map(
   [
     "index.html",
     "app.js",
+    "categories.js",
+    "dashboard.js",
     "style.css",
     "engine.js",
     "money.js",

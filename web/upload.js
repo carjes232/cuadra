@@ -32,8 +32,8 @@ export const uploadPanel = `
   <p id="reading" role="status"></p>
   <p id="import-error" role="alert"></p>
   <details id="account-options"><summary>Account for duplicate checks</summary>
-    <label>Account nickname<input id="scope" maxlength="32" value="Card 1" autocomplete="off"></label>
-    <small>Keep the same nickname for overlapping images. Never enter a card number.</small>
+    <label>Account nickname (optional)<input id="scope" maxlength="32" placeholder="Default" autocomplete="off"></label>
+    <small>Keep the same nickname for overlapping images. A blank uses the default matching group, previously called Card 1. Never enter a card number.</small>
   </details>
   <details id="assistant-import">
     <summary>Import an assistant’s response</summary>
@@ -192,7 +192,7 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     const controller = (active = new AbortController());
     const { signal } = controller;
     const timer = setTimeout(() => controller.abort(), 60000);
-    const scope = $("#scope").value;
+    const scope = $("#scope").value.trim() || "Card 1";
     error.textContent = "";
     status.textContent =
       mode === "import" ? "Checking response…" : "Reading on this device…";

@@ -24,6 +24,12 @@ The [inbox](INBOX.md) keeps imported drafts and their selected image files in me
 
 **Read with browser AI** is an independent, opt-in option. Only the selected image and generic instructions are submitted to that browser API. Browser implementations and extensions are outside the app's controls. Copying instructions puts the prompt on the system clipboard. Using an external assistant is a separate disclosure under its own policies. Use synthetic images only. Even a correct-looking response can contain fabricated or malicious text. Treat references and imported labels as data. Never put secrets in a prompt.
 
+## Category suggestions and reports
+
+The category classifier runs in this browser. It uses the description, receipt line labels and previous category choices in the same journal or group. Cuadra sends none of these to a model provider. Suggestions are temporary. Only categories you confirm are recorded. Changing a category for a linked expense updates the original group entry.
+
+Combined reports use existing group rates and optional report rates. A report rate applies to one day and currency pair. If saving is on, the journal includes these rates. Opening a dashboard makes no external requests. Enabling **Auto-fill rates** in a report rate dialog allows lookup for that dialog only, independently of any group setting.
+
 ## Daily exchange rates
 
 **Auto-fill rates** is off by default. Enabling it allows a dedicated worker to request a reference rate from `https://api.frankfurter.dev/v2/rate/` for this group in this tab. The request contains the two currency codes and date. It can happen while you edit a date, review a draft or switch destinations, before posting. Canceling a draft cannot retract a request. Uncheck the option or reload to stop future requests. Manual entry and **Use cached rate** work with lookup off.

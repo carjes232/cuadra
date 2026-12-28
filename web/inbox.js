@@ -1,5 +1,6 @@
 import { allocation, group, settle, settlementFor } from "./engine.js";
 import { rateInput } from "./rate-input.js";
+import { suggestCategory, showSuggestion } from "./categories.js";
 import { categories, personalBook } from "./journal.js";
 import { currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
@@ -223,11 +224,12 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
         <label>Date<input type="date" id="transaction-date" value="${source.date ?? ""}"></label>
-        <label>Category<select id="category">${categories.map((c) => opt(c, c, editing?.category === c)).join("")}</select></label>
+        <label>Category<select id="category">${categories.map((c) => opt(c, c === "Other" ? "Uncategorized" : c, editing?.category === c)).join("")}</select></label>
         <label>Total (positive)<input inputmode="decimal" id="total" value="${decimal(Math.abs(source.amount))}"></label>
         <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${currencyOptions(source.currency)}</select></label>
       </div>
       ${credit ? "<small>Check what this credit means. Skip transfers between accounts and repayments. Recording a credit does not settle a debt.</small>" : ""}
+      <div class="category-hint" hidden></div>
       <div class="rate-box" hidden></div>
       <div id="assignment"></div>
       ${source.status === "unknown" ? '<label class="verify"><input type="checkbox" id="final-charge">I checked that this charge has posted.</label>' : ""}
@@ -249,7 +251,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           <b>${escape(source.amountText)} · ${escape(source.currency || "Unknown currency")}</b>
           ${source.chosenCurrency ? "<small>You chose this currency. Check it against the original.</small>" : ""}
           <small>${escape(source.dateText || "No date")} · ${escape(ref(source))}</small>
-          <small>${escape(source.scope)} · ${source.items ? "Receipt" : source.status}</small>
+          <small>${source.scope === "Card 1" ? "Default duplicate check" : escape(source.scope)} · ${source.items ? "Receipt" : source.status}</small>
           ${!sample && !editing ? "<small>Confirming keeps the account nickname and reference with the entry.</small>" : ""}
           ${editing?.origins.length === 2 ? `<small>Linked card · ${escape(editing.origins[1].scope)} · ${escape(editing.origins[1].ref || "No reference")}</small>` : ""}
           ${!editing ? `<small class="flags">${holds(source).join(" · ")}</small>` : ""}
@@ -269,6 +271,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         <div>${blocked ? `<p class="inbox-highlight">${escape(blocked)}</p>` : form}</div>
       </div>`,
       `
+        ${source.file && !blocked ? '<small id="post-help">Check the details and photo below before posting.</small>' : ""}
         <button id="inbox-back">${editing ? "Cancel" : "Back"}</button>
         ${editing ? "" : '<button id="dismiss">Skip</button>'}
         ${blocked ? "" : `<button id="post" class="primary" disabled>${editing ? "Confirm edit" : sample ? "Post in practice" : "Confirm &amp; post"}</button>`}`,
@@ -357,7 +360,10 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         label: $("#description").value,
         ref: $("#source-ref")?.value,
         amount: $("#total").value,
-        category: $("#category").value,
+        category:
+          $("#credit-type")?.value === "income"
+            ? "Other"
+            : $("#category").value,
         date: $("#transaction-date").value,
         currency: $("#currency").value,
         exchange: rate.read(),
@@ -384,6 +390,20 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         book = targets[+$("#target").value];
         assign(source.items ? lines : null);
       }
+      $("#category").closest("label").hidden =
+        $("#credit-type")?.value === "income";
+      showSuggestion(
+        $(".category-hint"),
+        $("#category"),
+        !sample &&
+          (!credit || $("#credit-type")?.value === "refund") &&
+          suggestCategory(
+            $("#description").value,
+            all(".line-label").map((el) => el.value),
+            book.entries,
+            editing,
+          ),
+      );
       rate.update(
         book,
         $("#currency").value,
@@ -431,6 +451,15 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       } catch (err) {
         preview.className = "flags";
         preview.textContent = err.message;
+      }
+      if ($("#post-help")) {
+        $("#post-help").hidden = !$("#post").disabled;
+        $("#post-help").textContent =
+          preview.className === "flags"
+            ? preview.textContent
+            : $("#choice") && !$("#choice").value
+              ? "Check the possible duplicate before posting."
+              : "Check the photo and tick the box before posting.";
       }
     }
     assign(source.items?.map((i) => ({ ...i, amount: decimal(i.amount) })));

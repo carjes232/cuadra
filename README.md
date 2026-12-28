@@ -12,6 +12,27 @@ If you have the preview ZIP with the reader included, extract it and run `npm st
 
 **Use fictional details only.** This preview has no account recovery, encryption or sync. Your journal starts empty and stays in memory unless you choose **Save on device**. To try a prefilled group, choose **Load example**. It stays separate from your journal.
 
+## Try the personal dashboard
+
+1. In **My spending**, choose USD and add income of `250`. Add a purchase called `Groceries` for `30` in the same month. Choose **Use Food** when Cuadra suggests it, then confirm the transaction.
+2. Set a monthly budget of `80`. Your spending is **$30**, with **$50** of budget left. Income minus spending is **$220**. Select **Food** to see the purchases behind that total. Choose **Clear filter** to see all activity again.
+3. Add `Taxi` for EUR 10 on the same day. Switch back to USD. Choose **All in USD → Review rates**. Enter a fictional rate of 1 EUR = 1.20 USD and choose **Save rate**. Combined spending is **$42**, leaving **$38** against the USD limit. **Show USD only** returns to the original $30.
+4. Add an expense for last month. Use the arrows or select a bar in the six-month chart to change months. The comparison uses the previous calendar month, even when the selected month is still in progress. A dash means no entries. A question mark means some rates are missing.
+
+**What the totals mean** · Spending counts your expenses and your own share of linked groups. Income minus spending measures the difference between those entries. It does not tell you your bank balance. When **Paid by me** differs from spending, it includes what you covered for others. Refunds reduce spending in the month recorded. Excess refunds appear separately and never increase the budget limit. You can copy last month’s limit while setting a new one.
+
+**Combined view** · Choose a reporting currency, then **All in** that currency. Each entry counts once. If a linked travel group settles in the reporting currency, the report uses your exact settlement share. Other foreign entries use a report rate for the purchase date and pair. Use **Add rate** or **Edit rate** to enter either direction, or opt into a daily lookup for that dialog. Report rates never change a purchase, group settlement or budget. A partial report flags excluded entries and withholds the net and budget comparison. Returning after reload starts in single-currency mode.
+
+## Review category suggestions
+
+The local classifier uses the description and receipt item labels. It can suggest Food, Home, Transport, Travel, Shopping, Health or Leisure from English and Spanish text. A matching description in the same journal or group takes priority when previous choices agree. Unknown or ambiguous wording may get no suggestion.
+
+Choose **Use Food** or another suggested category, change it in the menu, or leave the entry uncategorized. A suggestion never posts an expense. For older entries, choose **Review categories**, select the changes you want and choose **Save categories**. A category change on a linked expense also appears in its group. Income stays outside the spending categories.
+
+The [classifier](web/categories.js) runs offline with a small set of fictional examples. It compares weighted word vectors using cosine similarity and votes across up to five nearest examples. It can misread an unfamiliar merchant or a mixed receipt. It suggests one category for the entire expense. No model download, API key or external AI service is required.
+
+Run `node test/category-sample.js` for a reproducible check against 32 synthetic descriptions, including four deliberately vague ones. It reports wrong guesses separately from missed suggestions and correct abstentions. These examples are a development check. They cannot predict performance on actual bank statements.
+
 ## Read a receipt
 
 1. Choose **Upload receipt** and select the included [fictional receipt](examples/receipt.png). You can also open **AI inbox → Add documents** and drop or paste an image.
@@ -73,7 +94,7 @@ This example uses an offline replay. **Add documents** also accepts structured r
 3. Return to **My spending** using the menu above the title. Edit the dinner and select the new group under **Split with**. Check the payer and the people sharing it, then confirm. The transaction moves to the group.
 4. You paid $90. Your share is $30. You now have $30 of your budget left. Open **View group → Settle up** to see two suggested payments of $30 each. Cuadra cannot move money.
 
-Add personal expenses, refunds and income with a date and category. Change the month to review activity or set a different budget. Spending includes your own entries plus your share of linked groups. **Paid by me** includes the full charges you covered. Refunds reduce the corresponding figures. Income stays separate. The journal tracks reported expenses and income only. It does not reconcile bank balances, track repayment completion or calculate how much cash is available.
+Date each entry and categorize expenses and refunds. Change the month to review activity or set a different budget. Spending includes your own entries plus your share of linked groups. **Paid by me** includes the full charges you covered. Refunds reduce the corresponding figures. Income stays separate. The journal tracks reported expenses and income only. It does not reconcile bank balances, track repayment completion or calculate how much cash is available.
 
 To change which person you are, unlink a group or delete it, open the group and choose **My share** or **Include my share**. Assign matching names under **Shared wallets** to combine balances for settlement. Capitalization and extra spaces are ignored. Your personal share still follows the individual you selected.
 
@@ -83,7 +104,7 @@ Cuadra flags possible repeats within the destination journal or group when the c
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Versions before 0.6.0 cannot open this format. Version 0.6.0 drops the optional rate source label when saving.
+**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Versions before 0.6.0 cannot open this format. Version 0.6.0 drops the optional rate source label when saving. Versions before 0.8.0 drop report rates on save.
 
 ## Enter from a screenshot
 
@@ -117,7 +138,7 @@ For foreign expenses, Cuadra converts the total using exact integer ratios and r
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, offline category suggestions, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

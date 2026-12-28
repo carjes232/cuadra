@@ -8,14 +8,22 @@ import {
   walletLabels,
 } from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
-import { currencyOptions, money } from "./money.js";
+import { currencyOptions, money, decimal } from "./money.js";
+import {
+  dashboard,
+  shiftMonth,
+  period,
+  overview,
+  breakdown,
+  activityList,
+} from "./dashboard.js";
+import { convertedSplit, quoteText } from "./exchange.js";
 import { rateInput, automatic, permissionText } from "./rate-input.js";
-import { quoteText } from "./exchange.js";
+import { suggestCategory, showSuggestion } from "./categories.js";
 import {
   budgetKey,
   categories,
   localDate,
-  monthly,
   storageKey,
   validDate,
 } from "./journal.js";
@@ -36,6 +44,8 @@ const books = store.books;
 const personal = books[0];
 const sample = demo();
 let g = personal,
+  combined = false,
+  filter = null,
   month = localDate().slice(0, 7),
   pending = replay(),
   skipped = [],
@@ -95,6 +105,20 @@ window.addEventListener("storage", (event) => {
   $("#notice").textContent =
     "Changes in this tab are no longer saving. Use fictional details only.";
 });
+function unsaved() {
+  return (
+    !store.enabled &&
+    (books.length > 1 ||
+      personal.entries.length > 0 ||
+      Object.keys(personal.budgets).length > 0)
+  );
+}
+window.addEventListener("beforeunload", (event) => {
+  if (unsaved()) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
 function showStorage() {
   $("#storage").textContent = store.enabled
     ? "Saved locally"
@@ -123,10 +147,11 @@ $("#storage").onclick = () => {
     },
   );
 };
-$("#new").onclick = () =>
+$("#new").onclick = () => {
   promptForm(
     "New group",
     `<label>Group name<input required name="title" placeholder="Sunday dinner"></label><label>People, separated by commas<input required name="people" placeholder="Person 1, Person 2, Person 3"></label>Include yourself to track your share. You can choose your name in the group.
+    <label>Which person are you?<select name="member"><option value="">Keep separate from My spending</option></select></label>
     <label>Settlement currency<select name="currency">${currencyOptions(currentCurrency())}</select></label>
     <label class="travel-choice"><input type="checkbox" name="travel">Travel group · pay in other currencies</label>
     <small>Everyone settles in the currency above. In travel mode you can add purchases in other currencies with a rate for each expense.</small>`,
@@ -138,12 +163,24 @@ $("#new").onclick = () =>
         d.get("currency"),
         d.has("travel"),
       );
-      next.me = null;
+      next.me = d.get("member") === "" ? null : Number(d.get("member"));
       books.push(next);
       g = next;
       tab = 0;
     },
   );
+  form.elements.people.oninput = () => {
+    const select = form.elements.member;
+    const previous = select.value ? select.selectedOptions[0].text : null;
+    select.length = 1;
+    form.elements.people.value.split(",").forEach((name, i) => {
+      if (name.trim())
+        select.add(
+          new Option(name.trim(), String(i), false, name.trim() === previous),
+        );
+    });
+  };
+};
 $("#reset").onclick = () =>
   promptForm(
     "Load example",
@@ -330,11 +367,12 @@ function edit(entry, index, candidate = false, image = null) {
  ${candidate && e.needsCheck ? '<label class="verify"><input type="checkbox" name="verified" aria-describedby="reason" required> I checked the warning and want to post this item.</label>' : ""}
  <label>Description<input required name="label" value="${escape(e.label)}"></label>
  <label>Type<select name="sign"><option value="1">Expense</option><option value="-1" ${e.amount < 0 ? "selected" : ""}>Refund</option>${solo ? '<option value="income" ' + (e.income ? "selected" : "") + ">Income</option>" : ""}</select></label>
- ${(solo || g.travel) && !entry ? `<label>Purchase currency<select name="currency">${currencyOptions(currency)}</select></label>` : ""}
+ ${(solo || g.travel) && !entry ? `<label>Currency<select name="currency">${currencyOptions(currency)}</select></label>` : ""}
  <label><span id="amount-label">Amount in ${currency}</span><input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
  ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${book.currency} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
- ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
+ ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option value="${c}" ${c === e.category ? "selected" : ""}>${c === "Other" ? "Uncategorized" : c}</option>`).join("")}</select></label></div>`}
+ <div class="category-hint" hidden></div>
  <div class="rate-box" hidden></div>
  <div id="sharing">${sharingFields(g, e)}</div>
  <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
@@ -369,7 +407,7 @@ function edit(entry, index, candidate = false, image = null) {
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
       if (solo || target.me != null) {
         month = row.date.slice(0, 7);
-        personal.viewCurrency = row.currency;
+        if (!combined) personal.viewCurrency = row.currency;
       }
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
@@ -427,7 +465,11 @@ function edit(entry, index, candidate = false, image = null) {
           ". Choose a matching group, a travel group or Only me.",
       );
     if (target !== personal && !d.get("payer"))
-      throw Error("Choose who paid or received the refund.");
+      throw Error(
+        d.get("sign") === "-1"
+          ? "Choose who received the refund."
+          : "Choose who paid.",
+      );
     if (g !== sample && !validDate(d.get("date")))
       throw Error("Choose a valid date.");
     const income = d.get("sign") === "income";
@@ -439,7 +481,11 @@ function edit(entry, index, candidate = false, image = null) {
       currency: code,
       ...(g === sample
         ? {}
-        : { date: d.get("date"), category: d.get("category"), income }),
+        : {
+            date: d.get("date"),
+            category: income ? "Other" : d.get("category"),
+            income,
+          }),
       label: d.get("label").trim(),
       amount: income ? value : value * Number(d.get("sign")),
       payer: target === personal ? 0 : Number(d.get("payer")),
@@ -462,6 +508,16 @@ function edit(entry, index, candidate = false, image = null) {
         });
       }
     }
+    if (g !== sample) {
+      const income = form.elements.sign.value === "income";
+      form.elements.category.closest("label").hidden = income;
+      showSuggestion(
+        form.querySelector(".category-hint"),
+        form.elements.category,
+        !income &&
+          suggestCategory(form.elements.label.value, [], target.entries, entry),
+      );
+    }
     rate.update(
       target,
       selectedCurrency(),
@@ -477,7 +533,10 @@ function edit(entry, index, candidate = false, image = null) {
     input.removeAttribute("aria-invalid");
     $("#amount-error").textContent = "";
     if (!input.value) {
-      $("#preview").textContent = "Enter an amount to see each share.";
+      $("#preview").textContent =
+        target === personal
+          ? "Enter an amount."
+          : "Enter an amount to see each share.";
       return;
     }
     let value;
@@ -555,10 +614,13 @@ $("#picker").onchange = (event) => {
 function editBudget() {
   const key = budgetKey(month, personal.viewCurrency);
   const current = personal.budgets[key];
+  const previous =
+    personal.budgets[budgetKey(shiftMonth(month, -1), personal.viewCurrency)];
   promptForm(
     "Monthly budget",
     `
     <label>Spending limit for ${month} in ${personal.viewCurrency}<input name="limit" inputmode="decimal" placeholder="0.00" value="${current ? (current / 100).toFixed(2) : ""}"></label>
+    ${!current && previous ? `<button type="button" id="copy-budget">Use last month’s ${display(previous)}</button>` : ""}
     This uses your own share after refunds. Leave blank to remove the limit for this month.`,
     "Save budget",
     (data) => {
@@ -568,68 +630,184 @@ function editBudget() {
       return "#budget";
     },
   );
+  if ($("#copy-budget"))
+    $("#copy-budget").onclick = () =>
+      (form.elements.limit.value = decimal(previous));
 }
-function personalView(panel) {
-  const { spent, income, paid, activity, categories, otherCurrencies } =
-    monthly(books, month, personal.viewCurrency);
-  const limit = personal.budgets[budgetKey(month, personal.viewCurrency)];
-  const totals = [...categories].sort((a, b) => b[1] - a[1]);
-  panel.innerHTML = `
-   ${addButtons()}
-   <div class="overview">
-    <div class="period"><b>My share of expenses</b><select aria-label="View currency" id="view-currency">${currencyOptions(personal.viewCurrency)}</select><input aria-label="Month" id="month" type="month" value="${month}"></div>
-    <strong id="spent">${display(spent)}</strong>
-    ${otherCurrencies.size ? `<div class="other-currencies">Also this month ${[...otherCurrencies].map((code) => `<button data-currency="${code}">${code}</button>`).join("")}</div>` : ""}
-    <div class="budget">${
-      limit
-        ? `<span>${display(Math.abs(limit - spent))} ${spent > limit ? "over" : "left"} · ${display(limit)} budget</span>
-    <progress aria-label="Budget used" max="${limit}" value="${Math.max(0, Math.min(spent, limit))}"></progress>`
-        : ""
-    }
-    <button id="budget">${limit ? "Edit budget" : "Set monthly budget"}</button></div>
-    <div class="numbers"><div>Paid by me <b id="paid">${display(paid)}</b></div><div>Income <b id="income">${display(income)}</b></div></div>
-   </div>
-   <small>Showing ${personal.viewCurrency} only, including your share of linked groups. Switching currency filters entries without converting amounts. Paid by me includes money you covered for others.</small>
-   ${totals.length ? '<h2>By category</h2><div class="categories">' + totals.map(([c, v]) => "<span>" + escape(c) + " <b>" + display(v) + "</b></span>").join("") + "</div>" : ""}
-   <h2>Activity</h2>
-   ${
-     activity.length
-       ? activity
-           .map(
-             ({ entry: e, book, share, paid, index }, i) => `
-    <article><div><b>${escape(e.label)}</b>${source(e)}
-      <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
-      ${book !== personal ? "<small>" + escape(book.title) + " · My share " + display(share) + " · I paid " + display(paid) + "</small>" : ""}
-      ${e.exchange ? "<small>My share for settlement " + money(settlementFor(book, e).shares[book.me], book.currency) + " · " + quoteText(e.exchange, e.rateSource) + "</small>" : ""}
-    </div><strong>${e.income ? "+" : ""}${display(share)}</strong><div>
-    ${
-      book === personal
-        ? `<button data-edit="${index}">Edit</button><button data-remove="${index}">Remove</button>`
-        : `<button data-view="${i}">View group</button>`
-    }
-    </div></article>`,
-           )
-           .join("")
-       : `<p>No ${personal.viewCurrency} entries this month. Start with a personal expense or income. For a shared cost, create a group and choose who you are.</p>`
-   }`;
-  $("#month").onchange = (event) => {
-    const value = event.target.value;
-    if (validDate(value + "-01")) month = value;
+function editReportRate(row, activity) {
+  const { entry, key } = row;
+  const existing = personal.reportRates[key];
+  const rows = activity.filter((r) => r.key === key);
+  const currency = personal.viewCurrency;
+  // A dialog has its own lookup permission. It never inherits a trip's consent.
+  const context = { travel: true, currency, entries: [] };
+  promptForm(
+    "Report rate",
+    `
+    <b>${entry.date} · ${entry.currency} → ${currency}</b>
+    <p>Applies to ${rows.length} ${rows.length === 1 ? "entry" : "entries"} on this day. Original budgets, expenses and group payments stay unchanged.</p>
+    <div class="rate-box" hidden></div>
+    <small>Preview uses the full amount of ${escape(entry.label)}. Only your share counts toward spending.</small>`,
+    "Save rate",
+    () => {
+      const exchange = input.read();
+      for (const r of rows)
+        convertedSplit(
+          r.book.people.length,
+          { ...r.entry, exchange },
+          currency,
+        );
+      personal.reportRates[key] = {
+        exchange,
+        ...(input.rateSource ? { rateSource: input.rateSource } : {}),
+      };
+      return "#combine";
+    },
+  );
+  const input = rateInput(form.querySelector(".rate-box"), existing, true);
+  form.oninput = () =>
+    input.update(
+      context,
+      entry.currency,
+      decimal(Math.abs(entry.amount)),
+      entry.date,
+    );
+  form.oninput();
+  if (existing) {
+    $("#skip").hidden = false;
+    $("#skip").textContent = "Remove rate";
+    $("#skip").onclick = () => {
+      delete personal.reportRates[key];
+      finish("#combine");
+    };
+  }
+}
+
+function categoryReview(rows) {
+  const proposals = rows.map(({ entry, book }) =>
+    suggestCategory(
+      entry.label,
+      entry.items?.map((i) => i.label),
+      book.entries,
+      entry,
+    ),
+  );
+  promptForm(
+    "Review categories",
+    `
+    <small>Suggestions stay on this device. Choose a category for each expense you want to update. Linked expenses also change in their group.</small>
+    ${rows
+      .map(
+        ({ entry, book }, i) => `<div class="suggestion-row">
+      <b>${escape(entry.label)}</b>
+      <small>${entry.date} · ${escape(book.title)} · ${money(entry.amount, entry.currency)} total</small>
+      <label>Category<select name="choice${i}">${categories.map((c) => `<option value="${c}">${c === "Other" ? "Keep uncategorized" : c}</option>`).join("")}</select></label>
+      <div class="category-hint" hidden></div>
+    </div>`,
+      )
+      .join("")}`,
+    "Save categories",
+    (data) => {
+      const chosen = rows.map((_, i) => data.get("choice" + i));
+      if (!chosen.every((c) => categories.includes(c)))
+        throw Error("Choose a category from the list.");
+      rows.forEach(({ entry }, i) => (entry.category = chosen[i]));
+      return "#review-categories";
+    },
+  );
+  form.querySelectorAll(".suggestion-row").forEach((el, i) => {
+    const select = el.querySelector("select");
+    select.oninput = () =>
+      showSuggestion(el.querySelector(".category-hint"), select, proposals[i]);
+    select.oninput();
+  });
+}
+
+function personalView(panel, keepPeriod = false) {
+  const data = dashboard(books, month, combined);
+  const { activity } = data;
+  const unlinked = books.filter(
+    (b) => b.me === null && b.entries.some((e) => e.date.startsWith(month)),
+  );
+  if (!keepPeriod)
+    panel.innerHTML =
+      addButtons() + period(data) + '<div id="month-content"></div>';
+  $("#month-content").innerHTML =
+    overview(data, filter) +
+    (unlinked.length
+      ? `<div class="unlinked">Excluded until you choose your share ${unlinked.map((b, i) => `<button data-link="${i}">${escape(b.title)} · Link me</button>`).join("")}</div>`
+      : "") +
+    `<div class="transactions">${activity.length ? breakdown(data, filter) : ""}${activityList(data, filter, personal, escape, source)}</div>`;
+  const switchMonth = (value, typing = false) => {
+    if (!validDate(value + "-01")) return;
+    month = value;
+    // Keep the native month field mounted while someone types its digits.
+    if (!typing) $("#month").value = month;
+    personalView(panel, true);
+    if (!typing) $("#month").focus({ preventScroll: true });
+  };
+  $("#month").onchange = (event) => switchMonth(event.target.value, true);
+  $("#month").onblur = (event) => {
+    event.target.value = month;
+  };
+  $("#prev-month").disabled = !shiftMonth(month, -1);
+  $("#next-month").disabled = !shiftMonth(month, 1);
+  $("#prev-month").onclick = () => switchMonth(shiftMonth(month, -1));
+  $("#next-month").onclick = () => switchMonth(shiftMonth(month, 1));
+  for (const button of panel.querySelectorAll("[data-month]")) {
+    button.onclick = () => switchMonth(button.dataset.month);
+    button.onfocus = button.onmouseenter = () =>
+      ($("#trend-detail").textContent = button.getAttribute("aria-label"));
+    button.onblur = button.onmouseleave = () =>
+      ($("#trend-detail").textContent = "Select a month");
+  }
+  $("#combine").onclick = () => {
+    combined = !combined;
     personalView(panel);
-    $("#month").focus();
+    $("#combine").focus({ preventScroll: true });
   };
   function showCurrency(code) {
+    filter = null;
     personal.viewCurrency = code;
     if (store.enabled) store.save();
     render();
     $("#view-currency").focus({ preventScroll: true });
   }
   $("#view-currency").onchange = (event) => showCurrency(event.target.value);
-  panel
-    .querySelectorAll("[data-currency]")
-    .forEach((b) => (b.onclick = () => showCurrency(b.dataset.currency)));
-  $("#budget").onclick = editBudget;
+  for (const b of panel.querySelectorAll("[data-currency]"))
+    b.onclick = () => {
+      combined = false;
+      showCurrency(b.dataset.currency);
+    };
+  if ($("#budget")) $("#budget").onclick = editBudget;
+  if ($("#review-categories"))
+    $("#review-categories").onclick = () => categoryReview(data.uncategorized);
+  if ($("#fix-rate"))
+    $("#fix-rate").onclick = () =>
+      editReportRate(
+        activity.find((r) => r.missing),
+        activity,
+      );
+  const filterBy = (category) => {
+    filter = category;
+    personalView(panel);
+    const target =
+      $("#clear-filter") || panel.querySelector("[data-filter]") || $("#month");
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "nearest" });
+  };
+  for (const b of panel.querySelectorAll("[data-filter]"))
+    b.onclick = () =>
+      filterBy(b.dataset.filter === filter ? null : b.dataset.filter);
+  if ($("#clear-filter")) $("#clear-filter").onclick = () => filterBy(null);
   photoControls();
+  for (const b of panel.querySelectorAll("[data-rate]"))
+    b.onclick = () => editReportRate(activity[b.dataset.rate], activity);
+  for (const b of panel.querySelectorAll("[data-link]"))
+    b.onclick = () => {
+      changeBook(unlinked[b.dataset.link]);
+      linkMember();
+    };
   panel
     .querySelectorAll("[data-view]")
     .forEach(
@@ -640,14 +818,18 @@ function personalView(panel) {
     .forEach(
       (b) =>
         (b.onclick = () =>
-          edit(g.entries[b.dataset.edit], Number(b.dataset.edit))),
+          edit(personal.entries[b.dataset.edit], Number(b.dataset.edit))),
     );
   panel
     .querySelectorAll("[data-remove]")
     .forEach(
       (b) =>
         (b.onclick = () =>
-          remove(g.entries[b.dataset.remove], Number(b.dataset.remove), false)),
+          remove(
+            personal.entries[b.dataset.remove],
+            Number(b.dataset.remove),
+            false,
+          )),
     );
 }
 function undoSkip() {
@@ -666,6 +848,7 @@ function render() {
   $("#open-inbox").hidden = isExample;
   const solo = g === personal;
   $("#currency-tag").textContent = "LOCAL DEMO · " + currentCurrency();
+  document.querySelector("main").classList.toggle("personal", solo);
   showStorage();
   $("#ledger").innerHTML = [...books, sample]
     .map(
@@ -681,6 +864,13 @@ function render() {
         ? "Saved in this browser."
         : "Temporary. Reloading clears unsaved changes.") +
     " Use fictional details only.";
+  $("#notice").classList.toggle("unsaved", !isExample && unsaved());
+  if (!isExample && unsaved()) {
+    const save = document.createElement("button");
+    save.textContent = store.hasCopy ? "Review save" : "Save changes";
+    save.onclick = () => $("#storage").click();
+    $("#notice").append(" ", save);
+  }
   const panel = $("section");
   $("nav").hidden = solo;
   $("#members").hidden = solo;
@@ -734,6 +924,7 @@ function render() {
   if (tab === 2) {
     panel.innerHTML =
       "<h2>Suggested payments</h2>" +
+      "<small>Payments are suggestions only. Keep repayments out of expenses so they do not inflate spending.</small>" +
       (g.travel
         ? `<p class="travel-note">Settle in <b>${g.currency}</b>. Each purchase uses its own saved rate. Check the original amounts and rates under Expenses.</p>`
         : "") +
@@ -774,7 +965,7 @@ function render() {
           e,
           i,
         ) => `<article><div id="row-${i}"><b>${escape(e.label)}</b>${source(e)}
- ${e.date ? "<small>" + e.date + " · " + escape(e.category) + "</small>" : ""}
+ ${e.date ? "<small>" + e.date + " · " + (e.category === "Other" ? "Uncategorized" : escape(e.category)) + "</small>" : ""}
  <small>${review ? escape(reviewDraft(e, g.entries, pending).reason) : escape(g.people[e.payer]) + (e.amount < 0 ? " received refund" : " paid") + " · " + escape(split(e))}</small></div>
  <strong>${money(e.amount, e.currency ?? g.currency)}</strong><div><button aria-describedby="row-${i}" data-edit="${i}">${review ? "Review" : "Edit"}</button><button aria-describedby="row-${i}" data-remove="${i}">${review ? "Skip" : "Remove"}</button></div></article>`,
       )
@@ -795,7 +986,7 @@ const inbox = createInbox({
   escape,
   onSave(book, entry) {
     g = book;
-    if (book === personal || book.me !== null)
+    if (!combined && (book === personal || book.me !== null))
       personal.viewCurrency = entry.currency;
     month = entry.date.slice(0, 7);
     tab = 0;

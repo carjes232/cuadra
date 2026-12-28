@@ -9,6 +9,8 @@ const allowed = new Set([
   "/",
   "/index.html",
   "/app.js",
+  "/categories.js",
+  "/dashboard.js",
   "/engine.js",
   "/money.js",
   "/exchange.js",
@@ -90,7 +92,7 @@ try {
     await field("label").fill(label);
     await field("sign").selectOption(type);
     await field("amount").fill(value);
-    await field("category").selectOption("Food");
+    if (type !== "income") await field("category").selectOption("Food");
     await click("Confirm & post");
   }
   await page.goto(origin);

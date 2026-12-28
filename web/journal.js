@@ -6,6 +6,7 @@ import {
   walletLabels,
 } from "./engine.js";
 import { supported } from "./money.js";
+import { convertedSplit, quoteRate } from "./exchange.js";
 
 export const categories = [
   "Other",
@@ -19,6 +20,7 @@ export const categories = [
 ];
 export const storageKey = "cuadra.journal";
 export const budgetKey = (month, currency) => month + ":" + currency;
+export const reportKey = (day, source, base) => [day, source, base].join(":");
 export const personalBook = () => ({
   title: "My spending",
   viewCurrency: "USD",
@@ -27,6 +29,7 @@ export const personalBook = () => ({
   me: 0,
   entries: [],
   budgets: {},
+  reportRates: {},
 });
 
 // Use the device calendar. UTC may already be the next day.
@@ -48,7 +51,7 @@ export function validDate(value) {
 }
 
 // A group row belongs to exactly one book. Personal totals are projections, never copies.
-export function monthly(books, month, currency = "USD") {
+export function monthly(books, month, currency = "USD", combined = false) {
   if (!supported(currency)) throw Error("Select a supported currency.");
   const result = {
     currency,
@@ -58,27 +61,70 @@ export function monthly(books, month, currency = "USD") {
     income: 0,
     categories: new Map(),
     activity: [],
+    missing: 0,
   };
   for (const book of books) {
     if (book.me === null) continue;
     book.entries.forEach((entry, index) => {
       if (entry.date.slice(0, 7) !== month) return;
-      const share = allocation(book.people.length, entry)[book.me];
-      const paid = entry.payer === book.me ? entry.amount : 0;
+      let share = allocation(book.people.length, entry)[book.me];
+      let paid = entry.payer === book.me ? entry.amount : 0;
+      const settlement = entry.exchange ? settlementFor(book, entry) : null;
+      const code = entry.currency ?? "USD";
       // A fractional source cent may become a nonzero share in settlement.
       // Keep the activity visible without adding that second currency to a budget.
       if (
         !share &&
         !paid &&
-        !(entry.exchange && settlementFor(book, entry).shares[book.me])
+        !settlement?.shares[book.me] &&
+        !(combined && currency !== code && entry.participants.includes(book.me))
       )
         return;
-      const code = entry.currency ?? "USD";
+      const row = {
+        book,
+        entry,
+        index,
+        originalShare: share,
+        originalPaid: paid,
+        settlementShare: settlement?.shares[book.me],
+      };
       if (code !== currency) {
         result.otherCurrencies.add(code);
-        return;
+        if (!combined) return;
+        // A settlement share has already been rounded with the rest of its
+        // group. Keep it exact, even if someone supplies a different report rate.
+        let split;
+        if (entry.exchange && book.currency === currency) {
+          split = settlement;
+          row.quote = entry.exchange;
+          row.provider = entry.rateSource;
+        } else {
+          row.key = reportKey(entry.date, code, currency);
+          const rate = books[0].reportRates?.[row.key];
+          if (rate) {
+            row.quote = rate.exchange;
+            row.provider = rate.rateSource;
+            try {
+              split = convertedSplit(
+                book.people.length,
+                { ...entry, exchange: rate.exchange },
+                currency,
+              );
+            } catch {
+              // An out-of-range conversion must never quietly become zero.
+              row.invalidRate = true;
+            }
+          }
+        }
+        if (!split) {
+          result.missing++;
+          result.activity.push({ ...row, missing: true });
+          return;
+        }
+        share = split.shares[book.me];
+        paid = entry.payer === book.me ? split.amount : 0;
       }
-      if (entry.income) result.income += entry.amount;
+      if (entry.income) result.income += share;
       else {
         result.spent += share;
         result.paid += paid;
@@ -88,7 +134,7 @@ export function monthly(books, month, currency = "USD") {
             (result.categories.get(entry.category) ?? 0) + share,
           );
       }
-      result.activity.push({ book, entry, index, share, paid });
+      result.activity.push({ ...row, share, paid });
     });
   }
   result.activity
@@ -145,6 +191,25 @@ export function restore(text) {
           raw.wallets[0] === "",
       );
       book.viewCurrency = readCurrency(raw.viewCurrency);
+      for (const [key, value] of Object.entries(raw.reportRates ?? {})) {
+        const [day, source, base] = key.split(":");
+        const { exchange, rateSource } = value;
+        const { from, to, rate } = exchange;
+        requireValid(
+          saved.version === 4 &&
+            key === reportKey(day, source, base) &&
+            validDate(day) &&
+            supported(source) &&
+            supported(base) &&
+            source !== base &&
+            ((from === source && to === base) ||
+              (from === base && to === source)) &&
+            quoteRate(rate) === rate &&
+            (rateSource === undefined || rateSource === "frankfurter"),
+        );
+        book.reportRates[key] = { exchange: { from, to, rate } };
+        if (rateSource) book.reportRates[key].rateSource = rateSource;
+      }
       for (const [key, limit] of Object.entries(raw.budgets ?? {})) {
         const [month, code] = legacy ? [key, "USD"] : key.split(":");
         requireValid(

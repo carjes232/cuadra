@@ -12,7 +12,7 @@ export const automatic = new WeakSet();
 export const permissionText =
   "For this group until reload. Frankfurter receives the two currencies and purchase date. Your bank’s rate may differ.";
 
-export function rateInput(root, editing) {
+export function rateInput(root, editing, report = false) {
   let book, source, date, confirmedRate, reference, pending, previous;
   const $ = (selector) => root.querySelector(selector);
   const dialog = root.closest("dialog");
@@ -130,7 +130,7 @@ export function rateInput(root, editing) {
     const base = book.currency;
     root.innerHTML = `<b>Exchange rate</b>
       <label class="travel-choice"><input type="checkbox" class="auto-rate">Auto-fill rates</label>
-      <small>${permissionText}</small>
+      <small>${report ? "For this dialog only. Frankfurter receives the currency pair and date." : permissionText}</small>
       <div class="rate-pair">
         <select aria-label="Rate direction" class="direction">
           <option value="${source}">1 ${source} =</option>

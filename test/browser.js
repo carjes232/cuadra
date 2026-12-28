@@ -58,15 +58,18 @@ try {
         const box = el.getBoundingClientRect();
         return (
           el.scrollWidth <= el.clientWidth &&
-          [...el.querySelectorAll("button:not([hidden])")].every((button) => {
-            const rect = button.getBoundingClientRect();
-            return (
-              rect.top >= Math.max(0, box.top) &&
-              rect.bottom <= Math.min(innerHeight, box.bottom) &&
-              rect.height >= 44 &&
-              rect.width >= 44
-            );
-          })
+          // In-field actions such as category suggestions scroll with the form.
+          [...el.querySelectorAll(".actions button:not([hidden])")].every(
+            (button) => {
+              const rect = button.getBoundingClientRect();
+              return (
+                rect.top >= Math.max(0, box.top) &&
+                rect.bottom <= Math.min(innerHeight, box.bottom) &&
+                rect.height >= 44 &&
+                rect.width >= 44
+              );
+            },
+          )
         );
       }),
       "Dialog actions should be fully visible",

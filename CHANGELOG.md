@@ -1,5 +1,12 @@
 # Changes
 
+## 0.8.0
+
+- Explore six months of personal spending, compare income and expenses, see refunds and filter activity by category.
+- Combine currencies using linked group settlements and separate daily report rates. Missing rates are flagged. Budgets stay in the original currency.
+- Get optional on-device category suggestions in English and Spanish. Review uncategorized expenses and approve changes in one place.
+- Choose your share when creating a group. Temporary journals offer saving after a post. Journal format 4 now includes optional report rates.
+
 ## 0.7.0
 
 - Optional **Auto-fill rates** gets a daily reference rate for a travel expense or receipt. It shares the currency pair and date with Frankfurter for that group until reload or until switched off. It starts off.
