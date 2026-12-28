@@ -79,6 +79,26 @@ test("manual repeats still ask about a fare when one date is missing", () => {
   assert.ok(!possibleRepeat({ ...fare, date: "2026-11-04" }, [saved]));
   assert.ok(possibleRepeat({ ...fare, date: "2026-11-03" }, [saved]));
 });
+test("a one-cent bill reverses after a full refund", () => {
+  const g = group("Metro", ["A", "B", "C"]);
+  g.wallets = walletLabels(g.people, ["A wallet", "B wallet", "C wallet"]);
+  const purchase = { amount: 1, payer: 2, participants: [2, 0, 1] };
+  assert.deepEqual(allocation(3, purchase), [1, 0, 0]);
+  g.entries = [purchase];
+  const paid = settle(g);
+  assert.equal(paid.total, 1);
+  assert.deepEqual(paid.transfers, [
+    { from: "Wallet · A wallet", to: "Wallet · C wallet", amount: 1 },
+  ]);
+  g.entries = [purchase, { ...purchase, amount: -1 }];
+  const refunded = settle(g);
+  assert.equal(refunded.total, 0);
+  assert.deepEqual(
+    refunded.rows.map((r) => r.net),
+    [0, 0, 0],
+  );
+  assert.deepEqual(refunded.transfers, []);
+});
 test("overlap follows the current queue and ledger in either posting order", () => {
   const queue = replay();
   const [, a, b, later] = queue;
