@@ -166,15 +166,12 @@ export function overview(data, filter = null) {
     ${missing ? `<div class="coverage" role="status"><div><b>Partial totals</b><br>${missing} ${missing === 1 ? "entry needs" : "entries need"} a rate to be included.</div><button id="fix-rate">Review rates</button></div>` : ""}
     <div class="overview">
       <div class="spend">
-        <b>${missing ? "Spending subtotal" : combined ? "Combined spending" : "Spent after refunds"} · ${currency}</b>
+        <b>${missing ? "Spending subtotal" : combined ? "Combined spending" : "Spent after refunds"} · ${currency}${!combined && otherCurrencies.size ? " only" : ""}</b>
         <strong id="spent">${fmt(spent)}</strong>
         <div class="comparison">${changes}</div>
-        ${
-          combined
-            ? `<div class="budget ${limit && spent > limit ? "over" : ""}">${missing ? "" : budget}<small>${limit && !missing ? "Compared with the " + currency + " budget. " : ""}Original budgets stay separate.</small></div>`
-            : `<div class="budget ${limit && spent > limit ? "over" : ""}">${budget}
-        <button id="budget">${limit ? "Edit budget" : "Set monthly budget"}</button></div>`
-        }
+        <div class="budget ${limit && !missing && spent > limit ? "over" : ""}">${missing ? "" : budget}
+        ${combined ? `<small>${limit && !missing ? "Compared with the " + currency + " budget. " : ""}Original budgets stay separate.</small>` : ""}
+        <button id="budget">${limit ? "Edit budget" : "Set monthly budget"}</button></div>
       </div>
       <div class="trend">
         ${

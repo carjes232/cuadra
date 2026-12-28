@@ -56,20 +56,23 @@ try {
           el.getAnimations().map((animation) => animation.finished),
         );
         const box = el.getBoundingClientRect();
+        const buttons = [...el.querySelectorAll("button")].filter(
+          (button) => !button.closest("[hidden]"),
+        );
         return (
           el.scrollWidth <= el.clientWidth &&
-          // In-field actions such as category suggestions scroll with the form.
-          [...el.querySelectorAll(".actions button:not([hidden])")].every(
-            (button) => {
-              const rect = button.getBoundingClientRect();
-              return (
-                rect.top >= Math.max(0, box.top) &&
-                rect.bottom <= Math.min(innerHeight, box.bottom) &&
-                rect.height >= 44 &&
-                rect.width >= 44
-              );
-            },
-          )
+          buttons.filter((button) => button.closest(".actions")).length >= 2 &&
+          buttons.every((button) => {
+            const rect = button.getBoundingClientRect();
+            if (rect.height < 44 || rect.width < 44) return false;
+            // In-field actions scroll vertically with the rest of the form.
+            if (button.closest("#fields"))
+              return rect.left >= box.left && rect.right <= box.right;
+            return (
+              rect.top >= Math.max(0, box.top) &&
+              rect.bottom <= Math.min(innerHeight, box.bottom)
+            );
+          })
         );
       }),
       "Dialog actions should be fully visible",

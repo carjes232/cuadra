@@ -93,6 +93,7 @@ const examples = {
     "autobús urbano",
     "pasaje tren",
     "combustible gasolina",
+    "gasolinera combustible",
     "peaje carretera",
     "parqueadero estacionamiento",
     "tranvía taxi",
@@ -251,6 +252,23 @@ const norm = (words) =>
   Math.sqrt([...words].reduce((sum, w) => sum + weights.get(w), 0));
 for (const example of training) example.norm = norm(example.words);
 
+// Keep known words intact. Only accept a plural reduction when the resulting
+// word is in the training vocabulary, e.g. cafés → cafe or hoteles → hotel.
+function knownWord(word) {
+  if (weights.has(word)) return word;
+  if (!word.endsWith("s")) return;
+  const stem = word.slice(0, -1);
+  if (weights.has(stem)) return stem;
+  if (word.endsWith("es")) {
+    const short = word.slice(0, -2);
+    if (weights.has(short)) return short;
+    if (word.endsWith("ies")) {
+      const singular = word.slice(0, -3) + "y";
+      if (weights.has(singular)) return singular;
+    }
+  }
+}
+
 // Prefer a consistent prior choice for this description in this journal.
 // Contradictory history, weak matches and near ties get no suggestion.
 export function suggestCategory(label, items = [], history = [], editing) {
@@ -274,7 +292,7 @@ export function suggestCategory(label, items = [], history = [], editing) {
       return { category: [...matches][0], reason: "Your previous choice" };
   }
   const words = new Set(
-    [label, ...items].flatMap(tokens).filter((w) => weights.has(w)),
+    [label, ...items].flatMap(tokens).map(knownWord).filter(Boolean),
   );
   if (!words.size) return null;
   if (

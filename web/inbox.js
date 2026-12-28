@@ -415,7 +415,8 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       $("#post").disabled = true;
       if (source.items) $("#new-line").disabled = all(".line").length >= 50;
       const checked = $("#checked-photo");
-      if (!["choice", "checked-photo"].includes(event?.target.id)) {
+      // A category is a personal label, independent of the photo and matching.
+      if (!["choice", "checked-photo", "category"].includes(event?.target.id)) {
         decisions.replaceChildren();
         if (checked) checked.checked = false;
       }

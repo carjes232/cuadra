@@ -82,7 +82,9 @@ export function rateInput(root, editing, report = false) {
     button.onclick = () => lookup(true, true);
     if (!refresh && (!fill || input.value)) {
       if (!reference && input.value && !ambiguous())
-        status.textContent = "Using your rate for this expense.";
+        status.textContent = report
+          ? "Using your rate for this report."
+          : "Using your rate for this expense.";
       button.hidden = false;
       button.textContent = reference
         ? "Refresh rate"
@@ -253,7 +255,7 @@ export function rateInput(root, editing, report = false) {
         money(original, source) +
         " → " +
         money(converted, book.currency) +
-        " for settlement";
+        (report ? " for this report" : " for settlement");
     } catch (err) {
       preview.textContent = err.message;
     }

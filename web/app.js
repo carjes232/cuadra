@@ -44,12 +44,32 @@ const books = store.books;
 const personal = books[0];
 const sample = demo();
 let g = personal,
-  combined = false,
   filter = null,
   month = localDate().slice(0, 7),
   pending = replay(),
   skipped = [],
   tab = 0;
+// Show a linked trip in its settlement currency until the user picks a view.
+// Older journals may already contain a linked trip without a view preference.
+function includeTrip(book) {
+  if (
+    personal.combined === undefined &&
+    book.travel &&
+    book.me != null &&
+    book.entries.some((e) => e.exchange)
+  ) {
+    personal.viewCurrency = book.currency;
+    personal.combined = true;
+  }
+}
+for (const book of books) includeTrip(book);
+function followEntry(book, entry) {
+  if (book !== personal && book.me == null) return;
+  month = entry.date.slice(0, 7);
+  includeTrip(book);
+  if (!personal.combined && (!book.travel || personal.combined === undefined))
+    personal.viewCurrency = entry.currency;
+}
 const dialog = $("dialog"),
   decision = $("#decision"),
   form = $("form");
@@ -208,6 +228,7 @@ function linkMember() {
     "Save choice",
     (data) => {
       g.me = data.get("me") === "" ? null : Number(data.get("me"));
+      includeTrip(g);
       return "#link";
     },
   );
@@ -405,10 +426,7 @@ function edit(entry, index, candidate = false, image = null) {
         target.entries.push(row);
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
-      if (solo || target.me != null) {
-        month = row.date.slice(0, 7);
-        if (!combined) personal.viewCurrency = row.currency;
-      }
+      followEntry(target, row);
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
         return rowTarget(index, candidate ? pending.length : g.entries.length);
@@ -517,6 +535,7 @@ function edit(entry, index, candidate = false, image = null) {
         !income &&
           suggestCategory(form.elements.label.value, [], target.entries, entry),
       );
+      if (event?.target === form.elements.category) return;
     }
     rate.update(
       target,
@@ -634,10 +653,11 @@ function editBudget() {
     $("#copy-budget").onclick = () =>
       (form.elements.limit.value = decimal(previous));
 }
-function editReportRate(row, activity) {
+function editReportRate(row, activity, review = false) {
   const { entry, key } = row;
   const existing = personal.reportRates[key];
   const rows = activity.filter((r) => r.key === key);
+  const next = review && activity.some((r) => r.missing && r.key !== key);
   const currency = personal.viewCurrency;
   // A dialog has its own lookup permission. It never inherits a trip's consent.
   const context = { travel: true, currency, entries: [] };
@@ -645,10 +665,10 @@ function editReportRate(row, activity) {
     "Report rate",
     `
     <b>${entry.date} · ${entry.currency} → ${currency}</b>
-    <p>Applies to ${rows.length} ${rows.length === 1 ? "entry" : "entries"} on this day. Original budgets, expenses and group payments stay unchanged.</p>
+    <p>Applies to ${rows.length} ${rows.length === 1 ? "entry" : "entries"} here. Reports use this rate in both directions on this date. Original budgets, expenses and group payments stay unchanged.</p>
     <div class="rate-box" hidden></div>
     <small>Preview uses the full amount of ${escape(entry.label)}. Only your share counts toward spending.</small>`,
-    "Save rate",
+    next ? "Save & next rate" : "Save rate",
     () => {
       const exchange = input.read();
       for (const r of rows)
@@ -661,6 +681,10 @@ function editReportRate(row, activity) {
         exchange,
         ...(input.rateSource ? { rateSource: input.rateSource } : {}),
       };
+      if (next)
+        dialog.addEventListener("close", () => $("#fix-rate")?.click(), {
+          once: true,
+        });
       return "#combine";
     },
   );
@@ -724,7 +748,7 @@ function categoryReview(rows) {
 }
 
 function personalView(panel, keepPeriod = false) {
-  const data = dashboard(books, month, combined);
+  const data = dashboard(books, month, personal.combined);
   const { activity } = data;
   const unlinked = books.filter(
     (b) => b.me === null && b.entries.some((e) => e.date.startsWith(month)),
@@ -762,8 +786,9 @@ function personalView(panel, keepPeriod = false) {
       ($("#trend-detail").textContent = "Select a month");
   }
   $("#combine").onclick = () => {
-    combined = !combined;
-    personalView(panel);
+    personal.combined = !data.combined;
+    if (store.enabled) store.save();
+    render();
     $("#combine").focus({ preventScroll: true });
   };
   function showCurrency(code) {
@@ -776,7 +801,7 @@ function personalView(panel, keepPeriod = false) {
   $("#view-currency").onchange = (event) => showCurrency(event.target.value);
   for (const b of panel.querySelectorAll("[data-currency]"))
     b.onclick = () => {
-      combined = false;
+      personal.combined = false;
       showCurrency(b.dataset.currency);
     };
   if ($("#budget")) $("#budget").onclick = editBudget;
@@ -787,6 +812,7 @@ function personalView(panel, keepPeriod = false) {
       editReportRate(
         activity.find((r) => r.missing),
         activity,
+        true,
       );
   const filterBy = (category) => {
     filter = category;
@@ -986,9 +1012,7 @@ const inbox = createInbox({
   escape,
   onSave(book, entry) {
     g = book;
-    if (!combined && (book === personal || book.me !== null))
-      personal.viewCurrency = entry.currency;
-    month = entry.date.slice(0, 7);
+    followEntry(book, entry);
     tab = 0;
     if (store.enabled) store.save();
     render();

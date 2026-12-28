@@ -129,8 +129,8 @@ try {
   await click("#checked-photo");
   assert.ok(await $("#post").isEnabled());
   await $("#category").selectOption("Food");
-  assert.ok(await $("#post").isDisabled());
-  await click("#checked-photo");
+  assert.ok(await $("#post").isEnabled());
+  assert.ok(await $("#checked-photo").isChecked());
   assert.equal(await saved(), empty);
   await click("#post");
   await click("#inbox-close");

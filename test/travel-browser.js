@@ -155,6 +155,10 @@ try {
   await fits();
   await select("#ledger", "0");
   await fill("#month", "2026-09");
+  assert.equal(await value("#view-currency"), "USD");
+  assert.equal(await $("#spent").innerText(), "$13.54");
+  assert.equal(await $("#combine").innerText(), "Show USD only");
+  await click("#combine");
   assert.equal(await $("#spent").innerText(), "$1.50");
   await click("[data-currency=COP]");
   assert.equal(await $("#spent").innerText(), "COP 29,950.00");

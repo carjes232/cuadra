@@ -179,6 +179,46 @@ test("report rates cover only their pair and day, leave stored expenses alone an
   );
 });
 
+test("a saved report remembers the view and uses the same quote in either direction on that day", () => {
+  const me = personalBook();
+  me.combined = true;
+  me.viewCurrency = "EUR";
+  const key = reportKey(date, "EUR", "USD");
+  me.reportRates[key] = { exchange: eur };
+  me.entries.push(
+    purchase(1100),
+    purchase(300, { currency: "EUR" }),
+    purchase(1100, { date: "2026-12-19" }),
+  );
+  const read = () => restore(JSON.stringify({ version: 4, books: [me] }));
+  const books = read();
+  assert.equal(books[0].combined, true);
+  const report = dashboard(books, month, books[0].combined);
+  assert.equal(report.spent, 1300);
+  assert.equal(report.activity.find((r) => r.quote).key, key);
+  assert.equal(report.missing, 1);
+  me.combined = false;
+  assert.equal(read()[0].combined, false);
+  me.combined = "false";
+  assert.throws(read);
+});
+
+test("common plurals can use known category words without guessing unknown stems", () => {
+  for (const [word, expected] of [
+    ["Restaurantes centro", "Food"],
+    ["Cafés especiales", "Food"],
+    ["Supermercados barrio", "Food"],
+    ["Farmacias del ahorro", "Health"],
+    ["Gasolinera", "Transport"],
+    ["Hoteles centro", "Travel"],
+    ["Taxis aeropuerto", "Transport"],
+    ["Local bakeries", "Food"],
+    ["Farmacias y restaurantes", undefined],
+    ["Cargos varios", undefined],
+  ])
+    assert.equal(suggestCategory(word)?.category, expected, word);
+});
+
 test("English and Spanish category model checks receipt text, declines ties and respects conflicts", () => {
   for (const [text, category] of [
     ["Morning coffee", "Food"],

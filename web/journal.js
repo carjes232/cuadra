@@ -100,6 +100,13 @@ export function monthly(books, month, currency = "USD", combined = false) {
           row.provider = entry.rateSource;
         } else {
           row.key = reportKey(entry.date, code, currency);
+          // The quote retains its original direction and decimal precision.
+          const reverse = reportKey(entry.date, currency, code);
+          if (
+            !books[0].reportRates?.[row.key] &&
+            books[0].reportRates?.[reverse]
+          )
+            row.key = reverse;
           const rate = books[0].reportRates?.[row.key];
           if (rate) {
             row.quote = rate.exchange;
@@ -191,6 +198,10 @@ export function restore(text) {
           raw.wallets[0] === "",
       );
       book.viewCurrency = readCurrency(raw.viewCurrency);
+      if (raw.combined !== undefined) {
+        requireValid(saved.version === 4 && typeof raw.combined === "boolean");
+        book.combined = raw.combined;
+      }
       for (const [key, value] of Object.entries(raw.reportRates ?? {})) {
         const [day, source, base] = key.split(":");
         const { exchange, rateSource } = value;

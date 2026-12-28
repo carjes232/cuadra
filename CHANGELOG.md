@@ -5,7 +5,7 @@
 - Explore six months of personal spending, compare income and expenses, see refunds and filter activity by category.
 - Combine currencies using linked group settlements and separate daily report rates. Missing rates are flagged. Budgets stay in the original currency.
 - Get optional on-device category suggestions in English and Spanish. Review uncategorized expenses and approve changes in one place.
-- Choose your share when creating a group. Temporary journals offer saving after a post. Journal format 4 now includes optional report rates.
+- Choose your share when creating a group. Temporary journals offer saving after a post. Journal format 4 now includes optional report rates and the combined view preference.
 
 ## 0.7.0
 

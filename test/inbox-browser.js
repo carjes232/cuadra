@@ -56,8 +56,8 @@ try {
     assert.ok(await $("#post").isDisabled());
     await select("#choice", "link-0");
     await select("#category", "Food");
-    assert.ok(await $("#post").isDisabled());
-    await select("#choice", "link-0");
+    assert.equal(await $("#choice").inputValue(), "link-0");
+    assert.ok(await $("#post").isEnabled());
     await fits();
     await click("#post");
     assert.match(await content("#inbox"), /Linked and recorded once/);

@@ -125,6 +125,7 @@ try {
   assert.equal(await $(".budget span").count(), 0);
   await click("#fix-rate");
   await fill("#fields .rate-value", "1.20");
+  await check("#fields output", "EUR 10.00 → $12.00 for this report");
   await click("#cancel");
   await check("#net", "Incomplete");
   await click("[data-rate]");
@@ -139,16 +140,17 @@ try {
   assert.equal(journal.books[0].entries[3].currency, "EUR");
   await page.reload();
   await fill("#month", "2026-09");
-  await check("#spent", "$30.00");
-  await click("#combine");
   await check("#spent", "$42.00");
+  await select("#view-currency", "EUR");
+  await check("#spent", "EUR 35.00");
+  await select("#view-currency", "USD");
   await click("[data-rate]");
   await click("#skip");
   await check("#net", "Incomplete");
   await click("#combine");
 
   // A Spanish receipt suggests Food. Its personal share uses the group rate
-  // and is counted once. Accepting a category resets the photo check.
+  // and is counted once. A category alone preserves the photo check.
   await click("#new");
   await fill("[name=title]", "Trip");
   await fill("[name=people]", "Me,Guest");
@@ -167,13 +169,13 @@ try {
   await check("#inbox .category-hint button", "Use Food");
   await click("#inbox .category-hint button");
   assert.equal(await value("#category"), "Food");
-  assert.ok(await $("#post").isDisabled());
-  assert.equal(await $("#checked-photo").isChecked(), false);
-  await click("#checked-photo");
+  assert.ok(await $("#post").isEnabled());
+  assert.ok(await $("#checked-photo").isChecked());
   await click("#post");
   await click("#inbox-close");
   await select("#ledger", "0");
-  await select("#view-currency", "USD");
+  assert.equal(await value("#view-currency"), "USD");
+  await check("#spent", "$30.00");
   await click("#combine");
   await check("#spent", "$36.24");
   await check("#paid", "$42.48");
@@ -189,6 +191,26 @@ try {
   assert.equal(await value("#month"), "2026-10");
   assert.ok(await monthField.evaluate((field) => field.isConnected));
   await click("#clear-filter");
+  await draft("Farmacias del barrio", "40000", "2026-09-17", "COP");
+  await check("#fields .category-hint button", "Use Health");
+  await click("#confirm");
+  await click("#fix-rate");
+  await check("#confirm", "Save & next rate");
+  await select("#fields .direction", "USD");
+  await fill("#fields .rate-value", "4000");
+  await click("#confirm");
+  await page.getByRole("button", { name: "Save rate", exact: true }).waitFor();
+  assert.equal(await value("#fields .rate-value"), "");
+  assert.ok(!(await $("#fields .auto-rate").isChecked()));
+  await fill("#fields .rate-value", "1.20");
+  await click("#confirm");
+  await check("#spent", "$58.24");
+  await check("#net", "$191.76");
+  await click("#combine");
+  await page.reload();
+  await fill("#month", "2026-09");
+  await check("#spent", "$30.00");
+  await check("#combine", "All in USD");
   assert.deepEqual(errors, []);
   console.log(
     "Offline dashboard, category consent, monthly history, budgets, report rates and Spanish travel shares passed.",
