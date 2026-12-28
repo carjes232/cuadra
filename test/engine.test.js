@@ -65,6 +65,20 @@ test("manual repeats compare signed cents, payer, normalized text and the people
   assert.throws(() => allocation(2, { ...row, payer: null }));
   assert.throws(() => cents("−4.00"), /Refund/);
 });
+test("manual repeats still ask about a fare when one date is missing", () => {
+  const fare = {
+    label: "Metro top-up",
+    amount: 480,
+    currency: "USD",
+    payer: 0,
+    participants: [0, 1],
+  };
+  const saved = { ...fare, date: "2026-11-03" };
+  assert.ok(possibleRepeat({ ...fare, date: "2026-11-04" }, [fare]));
+  assert.ok(possibleRepeat(fare, [saved]));
+  assert.ok(!possibleRepeat({ ...fare, date: "2026-11-04" }, [saved]));
+  assert.ok(possibleRepeat({ ...fare, date: "2026-11-03" }, [saved]));
+});
 test("overlap follows the current queue and ledger in either posting order", () => {
   const queue = replay();
   const [, a, b, later] = queue;
