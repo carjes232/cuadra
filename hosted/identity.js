@@ -1,5 +1,5 @@
 const { action, client } = document.documentElement.dataset;
-const error = document.querySelector("[role=alert]");
+const error = document.querySelector("#identity-error");
 async function request(step, credential) {
   const result = await fetch("/api/google/" + step, {
     method: "POST",
@@ -18,7 +18,7 @@ async function request(step, credential) {
     if (result.status === 429)
       throw Error("Too many requests. Try again in a few minutes.");
     throw Error(
-      "Could not verify your Google account. Go back to Cuadra and try again.",
+      "Could not verify your Google account. Reload this page and try again.",
     );
   }
   return result.json();
@@ -53,6 +53,7 @@ try {
     auto_select: false,
   });
   google.accounts.id.renderButton(document.querySelector("#google"), {
+    width: Math.min(400, document.querySelector("#google").clientWidth),
     theme: "outline",
     size: "large",
     text: "continue_with",

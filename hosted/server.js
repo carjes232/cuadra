@@ -62,6 +62,15 @@ const assets = new Map([
   ["/sw.js", [js, retired]],
 ]);
 
+function googleHeaders(res) {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
+  );
+}
+
 export function hosted({
   file,
   origin,
@@ -110,11 +119,32 @@ export function hosted({
       passwords ? block : '<p class="demo">',
     )
     .replace(
-      "<h2>Sign in</h2>",
+      "<html ",
       google
-        ? '<h2>Sign in</h2><a class="provider" href="/google/login">Continue with Google</a>' +
-            (passwords ? '<p class="demo">or use your password</p>' : "")
-        : "<h2>Sign in</h2>",
+        ? `<html data-client="${googleClient}" data-action="login" `
+        : "<html ",
+    )
+    .replace(
+      "<!--provider-->",
+      google
+        ? `
+      <div id="google" aria-label="Continue with Google"></div>
+      <p id="identity-error" role="alert"></p>
+      ${passwords ? '<p class="separator">or use your password</p>' : signup ? "" : "<p>Registration is closed.</p>"}
+      <script type="module" src="/identity.js"></script>`
+        : "",
+    )
+    .replace(
+      "<!--privacy-->",
+      google
+        ? `
+      <details class="privacy">
+        <summary>Privacy and account linking</summary>
+        <p>Google receives a request when this page loads. Cuadra stores your Google account identifier. The server operator can read saved journals. Use fictional details during the preview.</p>
+        ${signup ? "<p>First time signing in with Google? You’ll get a new journal.</p>" : ""}
+        ${passwords ? "<p>Already have a journal? Sign in with your password first and choose Account → Link Google account to keep your entries together.</p>" : ""}
+      </details>`
+        : "",
     )
     .replace(
       '<script type="module" src="/login.js"></script>',
@@ -178,42 +208,33 @@ export function hosted({
       if (path === "/demo/") return send(html, landing);
       if (path === "/demo/sw.js") return send(js, worker);
       if (google && path === "/identity.js") return send(js, googleScript);
-      if (
-        google &&
-        ["/google/login", "/google/link", "/google/delete"].includes(path)
-      ) {
+      if (google && path === "/google/login") return redirect("/");
+      if (google && ["/google/link", "/google/delete"].includes(path)) {
         const action = path.split("/").pop();
-        if (Boolean(auth.session(req)) !== (action !== "login"))
-          return redirect("/");
+        if (!auth.session(req)) return redirect("/");
         const title = {
-          login: "Continue with Google",
           link: "Link your Google account",
           delete: "Confirm account deletion",
         }[action];
         const note = {
-          login: signup
-            ? "New here? Signing in creates a free journal. Already have a password account? Sign in with it first and link Google under Account."
-            : "Registration is closed. Use a previously linked Google account.",
           link: "Choose the Google account you want to use for this journal.",
           delete:
             "Choose the linked Google account to permanently delete this journal and account.",
         }[action];
-        res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-        res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-        res.setHeader(
-          "Content-Security-Policy",
-          "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' https://accounts.google.com/gsi/style; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'none'",
-        );
+        googleHeaders(res);
         return send(
           html,
           `<!doctype html><html lang="en" data-client="${googleClient}" data-action="${action}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cuadra · ${title}</title><link rel="stylesheet" href="/login.css">
-        <header><strong>◩ Cuadra</strong><a href="/">Back to Cuadra</a></header><section class="card identity"><h2>${title}</h2><p>${note}</p><div id="google"></div><p role="alert"></p><p>Cuadra stores your Google account identifier. The server operator can read saved journals. Use fictional details during the preview.</p><a href="/">Cancel</a></section><script type="module" src="/identity.js"></script></html>`,
+        <header><strong>◩ Cuadra</strong><a href="/">Back to Cuadra</a></header><section class="card identity"><h2>${title}</h2><p>${note}</p><div id="google"></div><p id="identity-error" role="alert"></p><p>Cuadra stores your Google account identifier. The server operator can read saved journals. Use fictional details during the preview.</p><a href="/">Cancel</a></section><script type="module" src="/identity.js"></script></html>`,
         );
       }
       if (path === "/demo") return redirect("/demo/");
       if (path === "/index.html") return redirect("/");
-      if (path === "/")
-        return auth.session(req) ? redirect("/app") : send(html, login);
+      if (path === "/") {
+        if (auth.session(req)) return redirect("/app");
+        if (google) googleHeaders(res);
+        return send(html, login);
+      }
       if (path === "/app")
         return auth.session(req) ? send(html, accountPage) : redirect("/");
       if (path === "/notices.txt" && notices)

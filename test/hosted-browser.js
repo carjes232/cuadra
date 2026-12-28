@@ -20,6 +20,10 @@ try {
       locale: "en-US",
     });
     context.on("page", (p) => p.on("pageerror", (e) => errors.push(e.message)));
+    context.on("request", (req) => {
+      if (new URL(req.url()).hostname === "accounts.google.com")
+        errors.push("Unexpected Google request");
+    });
     context.setDefaultTimeout(9500);
     const p = await context.newPage();
     await p.goto(origin);

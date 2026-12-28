@@ -148,17 +148,42 @@ footer {
     text-align: center;
   }
 }
-.provider {
-  display: block;
-  padding: 13px;
-  text-align: center;
-  border: 1px solid #9db5a9;
-  border-radius: 10px;
-  text-decoration: none;
-  font-weight: 600;
+#google {
+  min-height: 44px;
+  display: flex;
+  justify-content: center;
 }
-.provider:hover {
-  background: #e8f4eb;
+#identity-error:empty {
+  display: none;
+}
+.card {
+  min-width: 0;
+}
+.card .separator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+.separator::before,
+.separator::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #dce4d9;
+}
+.privacy {
+  color: #50665e;
+  font-size: 14px;
+  margin-top: 12px;
+}
+.privacy summary {
+  cursor: pointer;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.privacy summary::marker {
+  content: "";
 }
 .identity {
   margin: 6vh auto;

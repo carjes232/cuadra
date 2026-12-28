@@ -1,5 +1,9 @@
 # Changes
 
+## 0.13.1
+
+- Open the Google account chooser directly from the sign-in page when enabled. Privacy and linking instructions are available below the form. Confirmation screens remain for linking and deleting accounts.
+
 ## 0.13.0
 
 - Enable Google sign-in with a Web client ID. Existing users can link Google after confirming their password.
