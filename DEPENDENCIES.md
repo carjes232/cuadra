@@ -1,11 +1,17 @@
 # Dependency inventory
 
-Generated from npm lock metadata with `npm run refresh`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. The browser and static server use only platform APIs. The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
+Generated from npm lock metadata with `npm run refresh`. Includes transitive and platform-specific optional packages. Identical rows appear once. Check upstream license files and notices before redistribution. Manual entry and the static server use platform APIs. The receipt reader uses the non-SIMD LSTM WebAssembly build from [tesseract.js-core](https://github.com/naptha/tesseract.js-core) and English and Spanish data from [tessdata](https://github.com/naptha/tessdata). The two language packages declare MIT. The upstream language data has its own [Apache 2.0 license](https://github.com/naptha/tessdata/blob/gh-pages/LICENSE). The inventory lists npm packages. The reader also contains compiled libraries. Retain the engine and model licenses and bundled library notices when redistributing binaries.
+
+The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
+
+Optional daily exchange rates use the [Frankfurter v2 public API](https://frankfurter.dev/) through a browser worker. No client library or API key is bundled. The app uses blended reference rates. See [lookup privacy](SECURITY.md#daily-exchange-rates).
 
 Package | Version | Declared license | Use
 --- | --- | --- | ---
 @hono/node-server | 2.2.0 | MIT | adapter
 @modelcontextprotocol/sdk | 1.32.3 | MIT | adapter
+@tesseract.js-data/eng | 1.0.0 | MIT | receipt reader
+@tesseract.js-data/spa | 1.0.0 | MIT | receipt reader
 accepts | 2.0.0 | MIT | adapter
 ajv | 8.21.0 | MIT | adapter
 ajv-formats | 3.0.1 | MIT | adapter
@@ -91,6 +97,7 @@ side-channel-list | 1.0.1 | MIT | adapter
 side-channel-map | 1.0.1 | MIT | adapter
 side-channel-weakmap | 1.0.2 | MIT | adapter
 statuses | 2.0.2 | MIT | adapter
+tesseract.js-core | 6.1.2 | Apache-2.0 | receipt reader
 toidentifier | 1.0.1 | MIT | adapter
 type-is | 2.1.0 | MIT | adapter
 unpipe | 1.0.0 | MIT | adapter

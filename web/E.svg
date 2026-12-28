@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="355" viewBox="0 0 420 355">
+<rect fill="#f8f5ee" width="420" height="355"/>
+<g font-family="DejaVu Sans Mono" fill="#2f323c">
+<text x="23" y="39" font-size="15">SYNTHETIC TRAVEL RECEIPT</text>
+<text x="23" y="81" font-size="25" font-weight="bold">KIOSK 3</text>
+<text x="23" y="115" font-size="17">06/07/26   15:21</text>
+<path stroke="#797979" stroke-dasharray="4 3" d="M23,136H394 M23,263H394"/>
+<g font-size="20">
+<text x="23" y="174">Snacks</text><text x="393" y="174" text-anchor="end">$8.00</text>
+<text x="23" y="207">Water</text><text x="393" y="207" text-anchor="end">$2.50</text>
+<text x="23" y="240">Discount</text><text x="393" y="240" text-anchor="end">-$1.00</text>
+</g>
+<text x="23" y="307" font-size="23" font-weight="bold">TOTAL</text>
+<text x="393" y="307" font-size="23" font-weight="bold" text-anchor="end">$10.50</text>
+</g></svg>
