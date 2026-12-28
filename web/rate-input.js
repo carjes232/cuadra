@@ -1,11 +1,30 @@
 import { convertTotal, quoteRate, quoteText } from "./exchange.js";
 import { cents, money, supported } from "./money.js";
+import {
+  cachedRate,
+  lookupDay,
+  rememberRate,
+  requestRate,
+} from "./daily-rate.js";
 
-// Both the journal and the inbox use these controls. A quote belongs to
-// just one destination group, purchase currency and direction.
+// Permission lasts only for this tab and this group. It is never serialized.
+export const automatic = new WeakSet();
+export const permissionText =
+  "For this group until reload. Frankfurter receives the two currencies and purchase date. Your bank’s rate may differ.";
+
 export function rateInput(root, editing) {
-  let book, source, confirmedRate;
+  let book, source, date, confirmedRate, reference, pending, previous;
   const $ = (selector) => root.querySelector(selector);
+  const dialog = root.closest("dialog");
+  function cancel() {
+    pending?.abort();
+    pending = undefined;
+  }
+  function dispose() {
+    cancel();
+    dialog.removeEventListener("close", dispose);
+  }
+  dialog.addEventListener("close", dispose);
   // Both "4,000" and "4.000" can be a grouped integer or a decimal.
   // Do not preview or post a guess when the two differ by a factor of 1000.
   function ambiguous() {
@@ -14,19 +33,104 @@ export function rateInput(root, editing) {
   }
   function chooseRate(value) {
     const input = $(".rate-value");
-    confirmedRate = value;
-    input.value = value;
+    reference = false;
+    confirmedRate = input.value = value;
+    lookup(false);
     root.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
   }
+  function pair() {
+    const from = $(".direction").value;
+    return { from, to: from === source ? book.currency : source, date };
+  }
+  function apply(value, origin) {
+    reference = true;
+    confirmedRate = $(".rate-value").value = value;
+    $(".rate-status").textContent = origin + " · Frankfurter · " + date;
+    $(".get-rate").hidden = !automatic.has(book);
+    $(".get-rate").textContent = "Refresh rate";
+  }
+  // An explicit refresh may replace an existing value. Automatic lookups
+  // only fill an empty field and never recalculate a posted expense.
+  async function lookup(fill, refresh = false) {
+    cancel();
+    const request = pair();
+    const enabled = automatic.has(book);
+    const input = $(".rate-value");
+    const status = $(".rate-status");
+    const button = $(".get-rate");
+    status.textContent = reference ? "Frankfurter · " + date : "";
+    button.hidden = true;
+    if (!lookupDay(date)) {
+      if (enabled && !reference)
+        status.textContent =
+          "Choose a past date or today for a daily rate, or enter your own.";
+      return;
+    }
+    const saved = cachedRate(book, request);
+    if (!enabled) {
+      if (saved && !input.value) {
+        button.hidden = false;
+        button.textContent = "Use cached rate · " + date;
+        button.onclick = () => {
+          apply(saved, "Cached");
+          root.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+      }
+      return;
+    }
+    button.onclick = () => lookup(true, true);
+    if (!refresh && (!fill || input.value)) {
+      if (!reference && input.value && !ambiguous())
+        status.textContent = "Using your rate for this expense.";
+      button.hidden = false;
+      button.textContent = reference
+        ? "Refresh rate"
+        : input.value
+          ? "Replace with daily rate"
+          : "Get daily rate";
+      return;
+    }
+    if (saved && !refresh) {
+      apply(saved, "Cached");
+      return;
+    }
+    const error = () => {
+      status.textContent =
+        (reference ? "Frankfurter · " + date + ". " : "") +
+        (navigator.onLine === false
+          ? "Offline. "
+          : "Could not get a matching rate. ") +
+        (input.value ? "Kept your rate." : "Enter a rate or retry.");
+      button.hidden = false;
+      button.textContent = "Retry lookup";
+    };
+    if (navigator.onLine === false) return error();
+    status.textContent = "Getting rate for " + date + "…";
+    const controller = (pending = new AbortController());
+    if (refresh) root.dispatchEvent(new Event("input", { bubbles: true }));
+    const value = await requestRate(request, controller.signal);
+    if (controller.signal.aborted || !root.isConnected || !dialog.open) return;
+    pending = undefined;
+    if (!value) {
+      error();
+      root.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    rememberRate(book, request, value);
+    apply(value, "Daily rate");
+    root.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   function render() {
+    cancel();
     root.replaceChildren();
     root.hidden =
       !book.travel || !supported(source) || source === book.currency;
     if (root.hidden) return;
     const base = book.currency;
     root.innerHTML = `<b>Exchange rate</b>
-      <small>Use the rate you agreed on. Enter digits without thousands separators.</small>
+      <label class="travel-choice"><input type="checkbox" class="auto-rate">Auto-fill rates</label>
+      <small>${permissionText}</small>
       <div class="rate-pair">
         <select aria-label="Rate direction" class="direction">
           <option value="${source}">1 ${source} =</option>
@@ -35,24 +139,38 @@ export function rateInput(root, editing) {
         <input aria-label="Exchange rate" class="rate-value" inputmode="decimal" autocomplete="off" placeholder="Rate">
         <b class="quote-unit"></b>
       </div>
+      <small class="rate-status" role="status"></small>
       <div class="rate-options" hidden>
         <small>Which rate did you mean?</small>
         <button type="button" class="whole-rate"></button>
         <button type="button" class="decimal-rate"></button>
       </div>
-      <output aria-live="polite"></output>`;
+      <output aria-live="polite"></output>
+      <button type="button" class="get-rate" hidden></button>`;
     const direction = $(".direction"),
-      input = $(".rate-value");
+      input = $(".rate-value"),
+      toggle = $(".auto-rate");
+    toggle.checked = automatic.has(book);
+    toggle.oninput = () => {
+      if (toggle.checked) automatic.add(book);
+      else automatic.delete(book);
+      lookup(true);
+    };
     direction.value = editing?.exchange?.from ?? source;
     input.value = confirmedRate = editing?.exchange?.rate ?? "";
+    reference = editing?.rateSource === "frankfurter";
     input.oninput = () => {
+      reference = false;
       confirmedRate = undefined;
+      lookup(false);
     };
     direction.oninput = () => {
       input.value = "";
+      reference = false;
       confirmedRate = undefined;
+      lookup(true);
     };
-    const previous = book.entries.findLast(
+    previous = book.entries.findLast(
       (e) => e.currency === source && e.exchange && e !== editing,
     );
     if (previous) {
@@ -67,26 +185,44 @@ export function rateInput(root, editing) {
       };
       root.append(button);
     }
+    lookup(true);
   }
   function read() {
     if (root.hidden) return undefined;
+    if (pending) throw Error("Wait for the daily rate or enter your own.");
     if (ambiguous()) throw Error("Choose the intended exchange rate.");
-    const from = $(".direction").value;
-    return {
-      from,
-      to: from === source ? book.currency : source,
-      rate: quoteRate($(".rate-value").value),
-    };
+    const { from, to } = pair();
+    return { from, to, rate: quoteRate($(".rate-value").value) };
   }
-  function update(target, code, amount) {
+  function update(target, code, amount, day) {
     if (book !== target || source !== code) {
       book = target;
       source = code;
+      date = day;
       render();
     }
     if (root.hidden) return;
-    $(".quote-unit").textContent =
-      $(".direction").value === source ? book.currency : source;
+    if (date !== day) {
+      date = day;
+      if (reference) {
+        $(".rate-value").value = "";
+        confirmedRate = undefined;
+        reference = false;
+      }
+      lookup(true);
+    }
+    const { from, to } = pair();
+    $(".quote-unit").textContent = to;
+    const reuse = $(".reuse-rate");
+    if (reuse) {
+      reuse.hidden =
+        previous.exchange.from === from &&
+        (previous.exchange.rate === $(".rate-value").value ||
+          (!automatic.has(book) &&
+            !$(".rate-value").value &&
+            previous.rateSource &&
+            previous.date === date));
+    }
     const preview = $("output");
     preview.textContent = "";
     const options = $(".rate-options");
@@ -122,5 +258,12 @@ export function rateInput(root, editing) {
       preview.textContent = err.message;
     }
   }
-  return { read, update };
+  return {
+    read,
+    update,
+    dispose,
+    get rateSource() {
+      return !root.hidden && reference ? "frankfurter" : undefined;
+    },
+  };
 }

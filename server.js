@@ -9,6 +9,8 @@ const files = new Map(
     "engine.js",
     "money.js",
     "exchange.js",
+    "daily-rate.js",
+    "rate-worker.js",
     "rate-input.js",
     "replay.js",
     "journal.js",
@@ -75,6 +77,12 @@ export const server = createServer((req, res) => {
   if (!files.has(path)) return res.writeHead(404).end();
   if (path.endsWith(".bin")) res.setHeader("Content-Encoding", "gzip");
   const reader = path === "/reader-worker.js";
+  const connections =
+    path === "/rate-worker.js"
+      ? "https://api.frankfurter.dev/v2/rate/"
+      : path === "/sw.js" || reader
+        ? "'self'"
+        : "'none'";
   res.writeHead(200, {
     "Content-Type":
       {
@@ -90,7 +98,7 @@ export const server = createServer((req, res) => {
       (/\.(png|wasm|bin)$/.test(path) ? "" : "; charset=utf-8"),
     "Content-Security-Policy":
       "default-src 'self'; img-src 'self' blob:; worker-src 'self'; connect-src " +
-      (path === "/sw.js" || reader ? "'self'" : "'none'") +
+      connections +
       (reader ? "; script-src 'self' 'wasm-unsafe-eval'" : "") +
       "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
     "Referrer-Policy": "no-referrer",

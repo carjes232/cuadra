@@ -228,7 +228,7 @@ test("travel rates survive reload and legacy journals cannot acquire hidden conv
   assert.equal(settle(restored[1]).total, 4990000);
 });
 
-test("only the human supplies rates and duplicate checks remain in original units", () => {
+test("imported suggestions cannot supply rates and duplicate checks remain in original units", () => {
   const injected = structuredClone(example);
   injected.documents[0].exchange = usdCop;
   assert.throws(() => parseImport(JSON.stringify(injected)), /Unexpected/);

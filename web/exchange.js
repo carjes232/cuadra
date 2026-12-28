@@ -11,8 +11,16 @@ export function quoteRate(value) {
   return rate;
 }
 
-export function quoteText({ from, to, rate }) {
-  return "1 " + from + " = " + rate + " " + to;
+export function quoteText({ from, to, rate }, provider) {
+  return (
+    "1 " +
+    from +
+    " = " +
+    rate +
+    " " +
+    to +
+    (provider === "frankfurter" ? " · Frankfurter" : "")
+  );
 }
 
 function ratio(source, base, quote) {

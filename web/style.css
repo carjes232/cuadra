@@ -277,6 +277,15 @@ input[type="checkbox"] {
   font-weight: 600;
   margin-top: 10px;
 }
+.rate-box .travel-choice {
+  margin: 2px 0 0;
+  min-height: 44px;
+}
+.rate-status:not(:empty) {
+  color: #15543e;
+  font-weight: 600;
+}
+.get-rate,
 .reuse-rate,
 .rate-options button {
   margin-top: 10px;

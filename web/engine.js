@@ -114,6 +114,11 @@ export function allocation(n, { amount, payer, participants, items }) {
   return shares;
 }
 export function settlementFor(book, entry) {
+  if (
+    entry.rateSource !== undefined &&
+    (entry.rateSource !== "frankfurter" || !entry.exchange)
+  )
+    throw Error("Invalid rate source.");
   const shares = allocation(book.people.length, entry);
   const source = entry.currency ?? "USD";
   if (!book.currency || source === book.currency) {

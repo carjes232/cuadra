@@ -9,7 +9,7 @@ import {
 } from "./engine.js";
 import { demo, replay, reviewDraft } from "./replay.js";
 import { currencyOptions, money } from "./money.js";
-import { rateInput } from "./rate-input.js";
+import { rateInput, automatic, permissionText } from "./rate-input.js";
 import { quoteText } from "./exchange.js";
 import {
   budgetKey,
@@ -198,14 +198,24 @@ function travelSettings() {
     "Travel mode",
     `<p>Everyone settles in <b>${g.currency}</b>. This currency stays fixed.</p>
       <label class="travel-choice"><input name="travel" type="checkbox" ${g.travel ? "checked" : ""} ${locked ? "disabled" : ""}>Allow purchases in other currencies</label>
-      <small>Supply a rate for each foreign expense. You can reuse a previous rate or enter a new one. Editing a rate changes only that expense.</small>
+      <small>Enter a rate, reuse one or get a daily rate. Editing a rate changes only that expense.</small>
+      <div id="rate-settings">
+        <label class="travel-choice"><input name="automatic" type="checkbox" ${automatic.has(g) ? "checked" : ""}>Auto-fill rates</label>
+        <small>${permissionText}</small>
+      </div>
       ${locked ? "<p>Travel mode stays on while this group has expenses in other currencies.</p>" : ""}`,
-    locked ? "Done" : "Save settings",
+    "Save settings",
     (data) => {
       if (!locked) g.travel = data.has("travel");
+      if (g.travel && data.has("automatic")) automatic.add(g);
+      else automatic.delete(g);
       return "#travel";
     },
   );
+  form.oninput = () => {
+    $("#rate-settings").hidden = !form.elements.travel.checked;
+  };
+  form.oninput();
 }
 function wallets() {
   promptForm(
@@ -256,7 +266,7 @@ function remove(entry, index, review) {
       ? " → " +
         display(settlementFor(g, e).amount) +
         " · " +
-        quoteText(e.exchange)
+        quoteText(e.exchange, e.rateSource)
       : "") +
     source(e) +
     (review
@@ -324,10 +334,10 @@ function edit(entry, index, candidate = false, image = null) {
  <label><span id="amount-label">Amount in ${currency}</span><input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
  ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${book.currency} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
+ ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
  <div class="rate-box" hidden></div>
  <div id="sharing">${sharingFields(g, e)}</div>
  <div id="repeat" hidden><label class="verify"><input type="checkbox" name="separate"> Possible duplicate. I confirm this is a separate transaction.</label></div>
- ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option ${c === e.category ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>`}
  <p id="preview" aria-live="polite"></p>`,
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
@@ -425,6 +435,7 @@ function edit(entry, index, candidate = false, image = null) {
     return {
       ...e,
       ...(exchange ? { exchange } : {}),
+      rateSource: rate.rateSource,
       currency: code,
       ...(g === sample
         ? {}
@@ -451,7 +462,12 @@ function edit(entry, index, candidate = false, image = null) {
         });
       }
     }
-    rate.update(target, selectedCurrency(), form.elements.amount.value);
+    rate.update(
+      target,
+      selectedCurrency(),
+      form.elements.amount.value,
+      form.elements.date?.value,
+    );
     if ($("#payer-label"))
       $("#payer-label").textContent =
         form.elements.sign.value === "1" ? "Paid by" : "Refund received by";
@@ -505,7 +521,7 @@ function split(e, book = g) {
     .map((i) => book.people[i] + " " + money(shares[i], book.currency))
     .join(" · ");
   return e.exchange
-    ? quoteText(e.exchange) +
+    ? quoteText(e.exchange, e.rateSource) +
         " · Settles as " +
         money(amount, book.currency) +
         " · " +
@@ -584,7 +600,7 @@ function personalView(panel) {
     <article><div><b>${escape(e.label)}</b>${source(e)}
       <small>${e.date} · ${e.income ? "Income" : (e.amount < 0 ? "Refund · " : "") + escape(e.category)}</small>
       ${book !== personal ? "<small>" + escape(book.title) + " · My share " + display(share) + " · I paid " + display(paid) + "</small>" : ""}
-      ${e.exchange ? "<small>My share for settlement " + money(settlementFor(book, e).shares[book.me], book.currency) + " · " + quoteText(e.exchange) + "</small>" : ""}
+      ${e.exchange ? "<small>My share for settlement " + money(settlementFor(book, e).shares[book.me], book.currency) + " · " + quoteText(e.exchange, e.rateSource) + "</small>" : ""}
     </div><strong>${e.income ? "+" : ""}${display(share)}</strong><div>
     ${
       book === personal

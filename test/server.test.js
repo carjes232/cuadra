@@ -37,6 +37,21 @@ test("loopback serves only static demo files by GET and HEAD", async (t) => {
     (await fetch(origin + "/sw.js")).headers.get("content-security-policy"),
     /connect-src 'self'/,
   );
+  const workerPolicy = (await fetch(origin + "/rate-worker.js")).headers.get(
+    "content-security-policy",
+  );
+  assert.match(
+    workerPolicy,
+    /connect-src https:\/\/api\.frankfurter\.dev\/v2\/rate\/;/,
+  );
+  assert.doesNotMatch(workerPolicy, /unsafe-eval/);
+  for (const path of ["/", "/sw.js", "/reader-worker.js", "/daily-rate.js"]) {
+    const response = await fetch(origin + path);
+    assert.doesNotMatch(
+      response.headers.get("content-security-policy"),
+      /https:/,
+    );
+  }
   assert.equal(
     (await fetch(origin + "/share", { method: "POST" })).status,
     405,

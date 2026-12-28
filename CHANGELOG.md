@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.0
+
+- Optional **Auto-fill rates** gets a daily reference rate for a travel expense or receipt. It shares the currency pair and date with Frankfurter for that group until reload or until switched off. It starts off.
+- See the source and date, refresh a quote or type your bank’s rate. Confirmed expenses keep their own rate. Matching cached rates work offline.
+- The journal stays at version 4. Saved reference rates include an optional source label. Version 0.6.0 keeps the amounts but loses the label on save.
+
 ## 0.6.0
 
 - Enable travel mode for a new or existing group. Add purchases and refunds in different currencies, enter a rate in either direction and settle in the group's fixed currency. Reuse a prior rate explicitly or enter a new one for each expense.

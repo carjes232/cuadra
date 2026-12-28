@@ -32,9 +32,23 @@ Cuadra supports USD, EUR, COP, MXN, PEN, ARS, BRL, CAD and GBP. The journal star
 
 Choose a fixed **Settlement currency** when creating a group. Regular groups accept expenses in that currency. Enable **Travel group** to record purchases in several currencies and settle in one. To update an existing group, choose **Travel mode** next to the member names. The settlement currency stays fixed. Travel mode stays on while the group has foreign expenses.
 
+## Get a daily exchange rate
+
+1. Open a travel group that settles in USD. Choose **+ Add expense** and enter a fictional EUR 10 tram ride dated 7 March 2025. Choose who paid and who shares it.
+2. Under **Exchange rate**, turn on **Auto-fill rates**. Check the date, direction, rate and proposed USD shares. Enter your own rate if your bank charged a different amount.
+3. Choose **Confirm & post** to keep the expense. Cuadra keeps the original amount and the rate you confirmed. A later lookup cannot change this entry.
+
+Auto-fill starts off. When you turn it on, it applies to this group in this tab until you turn it off or reload. You can change it under **Travel mode** or in the rate box. It also works when reviewing a receipt. Check the date first. With auto-fill enabled, opening a draft or changing its currency, direction or date can start a lookup before you confirm.
+
+For a new rate, Cuadra sends the two currency codes and date to [Frankfurter](https://frankfurter.dev/). No API key is needed. Amounts, names, labels and images stay on the device. See [lookup privacy](SECURITY.md#daily-exchange-rates).
+
+These are blended daily reference rates. Your card charge can include a different rate or fees. **Refresh rate** requests a fresh value for the draft. Changing the purchase date clears a fetched rate and keeps a rate you typed. Only a response matching the exact date and direction is used. If the date is in the future or a rate is unavailable, enter a rate manually.
+
+**Offline** · Cuadra keeps up to 64 recent lookups per group in this tab. With **Save on device**, confirmed daily rates can also be reused after reload. Choose **Use cached rate** for the same group, date and direction without enabling online access. A cached rate is a previous result and can differ from a later lookup.
+
 ## Try a trip with two currencies
 
-Use a fresh group and fictional rates for this walkthrough. Cuadra works offline and never fetches live rates.
+Use a fresh group and leave **Auto-fill rates** off for this offline walkthrough with fictional rates.
 
 1. Choose **New group**. Enter `Weekend` and `Me, Guest`, set settlement to USD and check **Travel group**. Choose **Include my share** and select **Me**.
 2. Upload [the market receipt](examples/recibo-cop.png) and read it in Spanish. Check the three items and COP 49,900 total. Choose **Me** as payer and split everything equally.
@@ -69,7 +83,7 @@ Cuadra flags possible repeats within the destination journal or group when the c
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Previous versions cannot open the new format.
+**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Versions before 0.6.0 cannot open this format. Version 0.6.0 drops the optional rate source label when saving.
 
 ## Enter from a screenshot
 
@@ -97,13 +111,13 @@ When you review B4, the draft uses the current payer and split from A1. Later ed
 
 ## The math
 
-Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. In the original currency, itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up paid amounts minus shares for its members. Debtors pay creditors in group order until balances reach zero. This is deterministic and may use more payments than necessary. Unequal weights, live rates, synchronization and real payments are outside this slice.
+Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. In the original currency, itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up paid amounts minus shares for its members. Debtors pay creditors in group order until balances reach zero. This is deterministic and may use more payments than necessary. Unequal weights, real-time trading quotes, synchronization and real payments are outside this slice.
 
 For foreign expenses, Cuadra converts the total using exact integer ratios and rounds to the nearest settlement cent, with ties away from zero. It adds each person’s exact fractions across all items, including discounts, before rounding. Leftover cents go to the largest fractional remainders, with ties broken in group order. Refunds reverse the calculation. This keeps the shares equal to the converted total without multiplying a leftover purchase cent by the exchange rate. The original amount, converted total and each converted share have a magnitude limit of 99,999,999.99. A conversion that rounds the total to zero is blocked.
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

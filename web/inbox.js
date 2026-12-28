@@ -25,12 +25,15 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
   const personal = { queue: [], books };
   let batch = personal,
     disposeUpload,
+    disposeRate,
     previewURL;
   function badge() {
     const count = visible(personal.queue).length;
     open.textContent = count ? "AI inbox (" + count + ")" : "AI inbox";
   }
   function cleanup() {
+    disposeRate?.();
+    disposeRate = null;
     disposeUpload?.();
     disposeUpload = null;
     if (previewURL) URL.revokeObjectURL(previewURL);
@@ -297,6 +300,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     );
     if (blocked) return;
     const rate = rateInput($(".rate-box"), editing);
+    disposeRate = rate.dispose;
 
     function sharing(selected) {
       if (book === targets[0]) return "";
@@ -357,6 +361,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         date: $("#transaction-date").value,
         currency: $("#currency").value,
         exchange: rate.read(),
+        rateSource: rate.rateSource,
         type: $("#credit-type")?.value ?? "expense",
         posted: $("#final-charge")?.checked,
         payer:
@@ -379,7 +384,12 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         book = targets[+$("#target").value];
         assign(source.items ? lines : null);
       }
-      rate.update(book, $("#currency").value, $("#total").value);
+      rate.update(
+        book,
+        $("#currency").value,
+        $("#total").value,
+        $("#transaction-date").value,
+      );
       const preview = $("#shares"),
         decisions = $("#matches");
       $("#post").disabled = true;

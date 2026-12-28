@@ -25,7 +25,9 @@ For [Spanish samples](README.md#read-a-spanish-receipt), choose **Español · Sp
 
 Leave **Currency if missing** on **Ask during review** unless you know which currency the receipt uses. A conflicting printed currency stops the scan. The chosen currency applies only to this photo and a replacement resets it. If a detected code is wrong, discard the draft and try a clearer photo or enter it manually. Choose **My spending**, a group with the same currency or a [travel group](README.md#try-a-trip-with-two-currencies). Unsupported currencies cannot post.
 
-In travel mode, keep the receipt currency and enter the exchange rate for this expense. Check the direction, converted total and proposed shares before posting. Changing the destination, currency or rate direction clears the rate. The photo reader and assistant responses cannot supply a rate. The original amount and currency are used for matching. A converted total alone cannot link a card charge in another currency. Check the source and skip duplicate spending manually.
+In travel mode, keep the receipt currency. Enter your own exchange rate or turn on [Auto-fill rates](README.md#get-a-daily-exchange-rate). When enabled for this group, a draft can send the currency pair and purchase date to Frankfurter during review. Changing the destination, currency or direction clears the previous rate. Changing the date clears a fetched rate. Check the date, direction, total and proposed shares before posting. A new rate resets the photo check.
+
+The photo reader and assistant responses cannot supply a rate. The original amount and currency are used for matching. A converted total alone cannot link a card charge in another currency. Check the source and skip duplicate spending manually.
 
 A source checkout needs `npm ci` before `npm start` to include the reader. If you installed it later, restart the server, close older tabs and reopen the app online to refresh the offline files. When the reader is unavailable, the manual and response options still work.
 

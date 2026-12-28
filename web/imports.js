@@ -351,6 +351,9 @@ export function reviewedEntry(source, fields, book, personal) {
     category: fields.category,
     currency: fields.currency,
     ...(fields.exchange === undefined ? {} : { exchange: fields.exchange }),
+    ...(fields.rateSource === undefined
+      ? {}
+      : { rateSource: fields.rateSource }),
     amount: sign * cents(fields.amount, fields.currency),
     income: fields.type === "income",
     payer: fields.payer,

@@ -12,6 +12,8 @@ const allowed = new Set([
   "/engine.js",
   "/money.js",
   "/exchange.js",
+  "/daily-rate.js",
+  "/rate-worker.js",
   "/rate-input.js",
   "/journal.js",
   "/storage.js",

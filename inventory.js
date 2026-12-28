@@ -26,6 +26,8 @@ Generated from npm lock metadata with \`npm run refresh\`. Includes transitive a
 
 The MCP SDK and its Zod peer support stdio. Playwright drives the browser check and Prettier formats sources. Browser binaries and Node are separate local prerequisites. Artwork and sample data are generated here.
 
+Optional daily exchange rates use the [Frankfurter v2 public API](https://frankfurter.dev/) through a browser worker. No client library or API key is bundled. The app uses blended reference rates. See [lookup privacy](SECURITY.md#daily-exchange-rates).
+
 Package | Version | Declared license | Use
 --- | --- | --- | ---
 ${[...new Set(lines)].sort().join("\n")}

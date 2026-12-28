@@ -168,6 +168,7 @@ export function restore(text) {
         category,
         currency,
         exchange,
+        rateSource,
         income,
         origins,
         items,
@@ -201,6 +202,10 @@ export function restore(text) {
           );
           const { from, to, rate } = exchange;
           entry.exchange = { from, to, rate };
+        }
+        if (rateSource !== undefined) {
+          requireValid(entry.exchange && rateSource === "frankfurter");
+          entry.rateSource = rateSource;
         }
         if (origins !== undefined) {
           requireValid(
