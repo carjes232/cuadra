@@ -23,9 +23,17 @@ If you have the preview ZIP with the reader included, extract it and run `npm st
 
 **Combined view** · Choose a reporting currency, then **All in** that currency. Each entry counts once. If a linked travel group settles in the reporting currency, the report uses your exact settlement share. Other foreign entries use a report rate for the purchase date and pair, in either direction. **Review rates** steps through missing pairs one at a time. Use **Add rate** or **Edit rate** to enter either direction, or opt into a daily lookup for that dialog. Report rates never change a purchase, group settlement or budget. A partial report flags excluded entries and withholds the net and budget comparison. The first linked trip with a foreign expense opens the combined view in its settlement currency unless you already picked a mode. **Save on device** remembers your chosen mode and reporting currency on reload.
 
+## Create and manage categories
+
+Under **My spending → By category**, choose **Manage**. Enter a name such as `Outings` and choose **Add category**. You can also choose **+ New category…** when entering an expense or reviewing a receipt. The new label is added when you confirm. Canceling a draft leaves the list unchanged.
+
+Custom categories appear in your personal journal, groups, receipt reviews and **Review categories**. Use a name up to 32 characters long. Capitalization and extra spaces do not distinguish names. Built-in labels are fixed. Select a category on the dashboard to filter the chart and activity.
+
+**Rename** updates past entries across all months and groups, including unlinked groups. **Delete** shows how many entries will change. For a category with entries, choose where to move them, including **Uncategorized** if you want to review them later. Deleting a label keeps every transaction.
+
 ## Review category suggestions
 
-The local classifier uses the description and receipt item labels. It can suggest Food, Home, Transport, Travel, Shopping, Health or Leisure from English and Spanish text. A matching description in the same journal or group takes priority when previous choices agree. Unknown or ambiguous wording may get no suggestion.
+The local classifier uses the description and receipt item labels. It can suggest Food, Home, Transport, Travel, Shopping, Health or Leisure from English and Spanish text. A matching description in the same journal or group takes priority when previous choices agree, including a custom category. A new custom label needs a previous choice before it can be suggested. Unknown or ambiguous wording may get no suggestion.
 
 Choose **Use Food** or another suggested category, change it in the menu, or leave the entry uncategorized. A suggestion never posts an expense. For older entries, choose **Review categories**, select the changes you want and choose **Save categories**. A category change on a linked expense also appears in its group. Income stays outside the spending categories.
 
@@ -94,17 +102,32 @@ This example uses an offline replay. **Add documents** also accepts structured r
 3. Return to **My spending** using the menu above the title. Edit the dinner and select the new group under **Split with**. Check the payer and the people sharing it, then confirm. The transaction moves to the group.
 4. You paid $90. Your share is $30. You now have $30 of your budget left. Open **View group → Settle up** to see two suggested payments of $30 each. Cuadra cannot move money.
 
-Date each entry and categorize expenses and refunds. Change the month to review activity or set a different budget. Spending includes your own entries plus your share of linked groups. **Paid by me** includes the full charges you covered. Refunds reduce the corresponding figures. Income stays separate. The journal tracks reported expenses and income only. It does not reconcile bank balances, track repayment completion or calculate how much cash is available.
+Date each entry and categorize expenses and refunds. Change the month to review activity or set a different budget. Spending includes your own entries plus your share of linked groups. **Paid by me** includes the full charges you covered. Refunds reduce the corresponding figures. Income stays separate. The journal does not reconcile bank balances or calculate available cash. Repayments affect group balances only.
 
 To change which person you are, unlink a group or delete it, open the group and choose **My share** or **Include my share**. Assign matching names under **Shared wallets** to combine balances for settlement. Capitalization and extra spaces are ignored. Your personal share still follows the individual you selected.
 
 Cuadra flags possible repeats within the destination journal or group when the currency, date, description, amount, type, payer and people sharing the cost match another posted entry. It ignores differences in capitalization and spacing. If you really made the purchase twice, check the box to keep both. Changing the purchase or split clears that confirmation. Changing only its category keeps it.
 
+## Record a repayment
+
+Use this for money that has already changed hands outside Cuadra. The app never initiates a payment.
+
+1. Create a USD group with `Me, Guest`. Select **Me** as your share. Enter a $60 expense called `Tickets` paid by **Guest** and shared equally. Choose **+ New category…**, enter `Outings` and confirm, or select it if you already created it.
+2. Open **Settle up**. Beside the $30 suggestion, choose **Record repayment**. Check the sender and recipient, enter `12` and the date paid, then choose **Confirm repayment**. The group now shows **$18** left to settle.
+3. Return to **My spending**. Your expense share is still **$30**. Try **By category → Manage → Rename** to change `Outings` to `Day trips`.
+4. Return to **Settle up** and record the remaining $18. The group shows **All settled**. You can inspect both records under **Repayment history**. To correct one, choose **Remove**, check the new balance and confirm. Removing a record cannot reverse a real payment.
+
+Use the group's settlement currency. Choose the actual people involved when a shared wallet has several members. You can change the suggested pair to another person who owes and another person owed money. The amount cannot exceed either remaining balance. If both people, amount and date match a previous record, confirm that the payment happened again.
+
+Repayments stay attached to the people involved when wallets change. A later refund or expense correction can change who owes whom. **Paid by me**, spending, categories, income and budgets continue to reflect purchases and refunds separately from repayments. Skip repayments in the AI inbox to avoid treating them as expenses or income.
+
 ## Offline use and local saving
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets and groups in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. The next save writes version 4 with travel settings and any exchange rates. Close older tabs before upgrading. If the previous version still appears, let the update download, close all Cuadra tabs and reopen the app. Versions before 0.6.0 cannot open this format. Version 0.6.0 drops the optional rate source label when saving. Versions before 0.8.0 drop report rates and the combined view preference on save.
+**Save on device** stores your personal journal, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. Version 4 keeps its existing travel settings and rates. Older journals start with no repayment history or custom categories.
+
+**Before upgrading**, close older tabs. Opening a saved journal leaves the original data untouched until a save. The next save writes format 5. Builds before 0.9.0 cannot read this format. If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
 
 ## Enter from a screenshot
 
@@ -132,13 +155,13 @@ When you review B4, the draft uses the current payer and split from A1. Later ed
 
 ## The math
 
-Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. In the original currency, itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up paid amounts minus shares for its members. Debtors pay creditors in group order until balances reach zero. This is deterministic and may use more payments than necessary. Unequal weights, real-time trading quotes, synchronization and real payments are outside this slice.
+Enter positive amounts with up to two decimal places, using a point or comma, and select refund for credits. The engine stores integer hundredths for every supported currency. In the original currency, itemized receipts split and round each line independently, including discounts. It divides equally among selected people, giving leftover cents in original group order. Refunds reverse the sign. Each entry rounds independently. Two partial refunds can leave a cent to settle even when they fully cover a purchase. Each wallet adds up purchases paid minus its members’ shares, plus repayments sent and minus repayments received. Payments between people who now share a wallet cancel within it. Cuadra suggests payments between remaining debtors and creditors in group order. This is deterministic and may use more payments than necessary. Unequal weights, real-time trading quotes, synchronization and real payments are outside this slice.
 
 For foreign expenses, Cuadra converts the total using exact integer ratios and rounds to the nearest settlement cent, with ties away from zero. It adds each person’s exact fractions across all items, including discounts, before rounding. Leftover cents go to the largest fractional remainders, with ties broken in group order. Refunds reverse the calculation. This keeps the shares equal to the converted total without multiplying a leftover purchase cent by the exchange rate. The original amount, converted total and each converted share have a magnitude limit of 99,999,999.99. A conversion that rounds the total to zero is blocked.
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, offline category suggestions, refunds and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, custom categories, offline category suggestions, refunds, full and partial repayments, shared wallets and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 

@@ -5,19 +5,11 @@ import {
   settlementFor,
   walletLabels,
 } from "./engine.js";
-import { supported } from "./money.js";
+import { money, supported } from "./money.js";
 import { convertedSplit, quoteRate } from "./exchange.js";
+import { categoryList, categoryName } from "./category-list.js";
 
-export const categories = [
-  "Other",
-  "Food",
-  "Home",
-  "Transport",
-  "Travel",
-  "Shopping",
-  "Health",
-  "Leisure",
-];
+export const journalVersion = 5;
 export const storageKey = "cuadra.journal";
 export const budgetKey = (month, currency) => month + ":" + currency;
 export const reportKey = (day, source, base) => [day, source, base].join(":");
@@ -30,6 +22,7 @@ export const personalBook = () => ({
   entries: [],
   budgets: {},
   reportRates: {},
+  customCategories: [],
 });
 
 // Use the device calendar. UTC may already be the next day.
@@ -154,14 +147,60 @@ function requireValid(condition) {
   if (!condition) throw Error("Invalid saved journal.");
 }
 
+// Check today's balances only when recording a new payment. The historical
+// record does not change if a later refund reverses the debt.
+export function repaymentPlan(book, payment) {
+  const { from, to, amount, date } = payment;
+  if (!validDate(date) || date > localDate())
+    throw Error("Choose the date the repayment happened, up to today.");
+  const rows = settle(book).rows;
+  const balance = (i) => rows.find((r) => r.members.includes(book.people[i]));
+  const sender = balance(from),
+    recipient = balance(to);
+  if (
+    !sender ||
+    !recipient ||
+    sender === recipient ||
+    sender.net >= 0 ||
+    recipient.net <= 0
+  )
+    throw Error("Choose someone who owes and someone who is owed money.");
+  const limit = Math.min(-sender.net, recipient.net);
+  if (amount > limit)
+    throw Error(
+      "This exceeds the remaining balance of " +
+        money(limit, book.currency) +
+        " for this pair.",
+    );
+  const repayments = [...book.repayments, { from, to, amount, date }];
+  const after = settle({ ...book, repayments });
+  const repeat = book.repayments.some(
+    (p) =>
+      p.from === from && p.to === to && p.amount === amount && p.date === date,
+  );
+  return { repayments, repeat, after, limit };
+}
+
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    [1, 2, 3, 4].includes(saved.version) &&
+    [1, 2, 3, 4, journalVersion].includes(saved.version) &&
       Array.isArray(saved.books) &&
       saved.books.length,
   );
   const legacy = saved.version < 3;
+  const custom = saved.books[0].customCategories;
+  const names = [];
+  if (saved.version >= 5 || custom !== undefined) {
+    requireValid(
+      Array.isArray(custom) && (saved.version >= 5 || !custom.length),
+    );
+    for (const name of custom) {
+      requireValid(categoryName(name, names) === name);
+      names.push(name);
+    }
+  }
+  const allowed = new Set(categoryList({ customCategories: names }));
   function readCurrency(code) {
     if (legacy) {
       requireValid(code === undefined || code === "USD");
@@ -182,6 +221,17 @@ export function restore(text) {
       Array.isArray(raw.wallets) && raw.wallets.length === book.people.length,
     );
     if (index) {
+      requireValid(raw.customCategories === undefined);
+      if (saved.version >= 5 || raw.repayments !== undefined) {
+        requireValid(
+          Array.isArray(raw.repayments) &&
+            (saved.version >= 5 || !raw.repayments.length),
+        );
+        book.repayments = raw.repayments.map(({ from, to, amount, date }) => {
+          requireValid(validDate(date));
+          return { from, to, amount, date };
+        });
+      }
       requireValid(
         raw.me === null ||
           (Number.isInteger(raw.me) &&
@@ -191,6 +241,8 @@ export function restore(text) {
       book.me = raw.me;
       book.wallets = walletLabels(book.people, raw.wallets);
     } else {
+      requireValid(raw.repayments === undefined);
+      book.customCategories = names;
       requireValid(
         raw.me === 0 &&
           raw.people.length === 1 &&
@@ -199,7 +251,7 @@ export function restore(text) {
       );
       book.viewCurrency = readCurrency(raw.viewCurrency);
       if (raw.combined !== undefined) {
-        requireValid(saved.version === 4 && typeof raw.combined === "boolean");
+        requireValid(saved.version >= 4 && typeof raw.combined === "boolean");
         book.combined = raw.combined;
       }
       for (const [key, value] of Object.entries(raw.reportRates ?? {})) {
@@ -207,7 +259,7 @@ export function restore(text) {
         const { exchange, rateSource } = value;
         const { from, to, rate } = exchange;
         requireValid(
-          saved.version === 4 &&
+          saved.version >= 4 &&
             key === reportKey(day, source, base) &&
             validDate(day) &&
             supported(source) &&
@@ -254,7 +306,7 @@ export function restore(text) {
             label.trim() &&
             Array.isArray(participants),
         );
-        requireValid(validDate(date) && categories.includes(category));
+        requireValid(validDate(date) && allowed.has(category));
         requireValid(
           typeof income === "boolean" &&
             (!income || (index === 0 && amount > 0)),
@@ -271,7 +323,7 @@ export function restore(text) {
         };
         if (exchange !== undefined) {
           requireValid(
-            saved.version === 4 &&
+            saved.version >= 4 &&
               book.travel === true &&
               exchange &&
               Object.keys(exchange).length === 3,

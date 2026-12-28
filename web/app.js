@@ -21,21 +21,19 @@ import { convertedSplit, quoteText } from "./exchange.js";
 import { rateInput, automatic, permissionText } from "./rate-input.js";
 import { suggestCategory, showSuggestion } from "./categories.js";
 import {
-  budgetKey,
-  categories,
-  localDate,
-  storageKey,
-  validDate,
-} from "./journal.js";
+  categoryName,
+  changeCategory,
+  entriesUsing,
+  keepCategory,
+  readCategory,
+} from "./category-list.js";
+import { escape, categoryOptions, newCategoryField } from "./html.js";
+import { settlementView } from "./repayments.js";
+import { budgetKey, localDate, storageKey, validDate } from "./journal.js";
 import { journalStore } from "./storage.js";
 import { setupOffline, receiptDraft } from "./offline.js";
 import { createInbox } from "./inbox.js";
 const $ = (s) => document.querySelector(s);
-const escape = (s) =>
-  String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll('"', "&quot;");
 const currentCurrency = () =>
   g === personal ? personal.viewCurrency : g.currency;
 const display = (value) => money(value, currentCurrency());
@@ -130,6 +128,7 @@ function unsaved() {
     !store.enabled &&
     (books.length > 1 ||
       personal.entries.length > 0 ||
+      personal.customCategories.length > 0 ||
       Object.keys(personal.budgets).length > 0)
   );
 }
@@ -224,7 +223,7 @@ function linkMember() {
             `<option value="${i}" ${g.me === i ? "selected" : ""}>${escape(n)}</option>`,
         )
         .join("") +
-      "</select></label>Include this person’s share and payments in My spending. Shared wallets only affect settlement.",
+      "</select></label>Include this person’s share and purchases in My spending. Shared wallets and repayments only affect settlement.",
     "Save choice",
     (data) => {
       g.me = data.get("me") === "" ? null : Number(data.get("me"));
@@ -240,7 +239,7 @@ function linkMember() {
       "Delete group?",
       "Delete " +
         escape(g.title) +
-        " and all its expenses? This removes its shares from your journal.",
+        " and all its expenses and repayments? This removes its shares from your journal.",
       "Delete group",
       () => {
         books.splice(books.indexOf(g), 1);
@@ -279,6 +278,9 @@ function wallets() {
   promptForm(
     "Shared wallets",
     "Give people the same wallet name to settle together. Leave blank to settle separately. Capitalization and extra spaces are ignored." +
+      (g.repayments.length
+        ? "<p>Recorded repayments stay with the people who made and received them. Balances will be recalculated.</p>"
+        : "") +
       g.people
         .map(
           (n, i) =>
@@ -392,7 +394,7 @@ function edit(entry, index, candidate = false, image = null) {
  <label><span id="amount-label">Amount in ${currency}</span><input required inputmode="decimal" name="amount" aria-describedby="amount-error" value="${e.amount ? (Math.abs(e.amount) / 100).toFixed(2) : ""}"></label>
  <small id="amount-error" aria-live="polite"></small>
  ${solo && linked.length ? '<label id="dest">Split with<select name="destination"><option value="0">Only me</option>' + linked.map((book) => `<option value="${books.indexOf(book)}">${escape(book.title)} · ${book.currency} · ${escape(book.people[book.me])}</option>`).join("") + "</select></label>" : ""}
- ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categories.map((c) => `<option value="${c}" ${c === e.category ? "selected" : ""}>${c === "Other" ? "Uncategorized" : c}</option>`).join("")}</select></label></div>`}
+ ${g === sample ? "" : `<div class="meta"><label>Date<input name="date" required type="date" value="${e.date || localDate()}"></label><label>Category<select name="category">${categoryOptions(personal, e.category, { create: true })}</select></label></div>${newCategoryField}`}
  <div class="category-hint" hidden></div>
  <div class="rate-box" hidden></div>
  <div id="sharing">${sharingFields(g, e)}</div>
@@ -401,6 +403,12 @@ function edit(entry, index, candidate = false, image = null) {
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
       const row = read(d);
+      if (g !== sample && !row.income)
+        row.category = readCategory(
+          personal,
+          d.get("category"),
+          d.get("newCategory"),
+        );
       if (!row.label) throw Error("Add a description.");
       if (!row.participants.length)
         throw Error("Pick at least one person to share this amount.");
@@ -422,6 +430,7 @@ function edit(entry, index, candidate = false, image = null) {
         form.elements.separate.focus();
         throw Error("Confirm this is a separate transaction or cancel.");
       }
+      if (g !== sample) keepCategory(personal, row.category);
       if (target !== g || candidate || index === undefined)
         target.entries.push(row);
       else g.entries[index] = row;
@@ -529,13 +538,19 @@ function edit(entry, index, candidate = false, image = null) {
     if (g !== sample) {
       const income = form.elements.sign.value === "income";
       form.elements.category.closest("label").hidden = income;
+      form.querySelector(".new-category").hidden =
+        income || form.elements.category.value !== "";
       showSuggestion(
         form.querySelector(".category-hint"),
         form.elements.category,
         !income &&
           suggestCategory(form.elements.label.value, [], target.entries, entry),
       );
-      if (event?.target === form.elements.category) return;
+      if (
+        event?.target === form.elements.category ||
+        event?.target === form.elements.newCategory
+      )
+        return;
     }
     rate.update(
       target,
@@ -707,6 +722,58 @@ function editReportRate(row, activity, review = false) {
   }
 }
 
+function manageCategories() {
+  const names = personal.customCategories;
+  promptForm(
+    "Manage categories",
+    `<label>New category name<input name="newCategory" maxlength="32" required placeholder="e.g. Pets"></label>
+    <small>Available in My spending and all your groups. You can also add a category while entering an expense.</small>
+    ${names.length ? "<h3>Your categories</h3>" : ""}
+    ${names
+      .map((name, i) => {
+        const count = entriesUsing(books, name).length;
+        return `<article class="category-row"><div><b id="name-${i}">${escape(name)}</b>
+        <small>${count} ${count === 1 ? "entry" : "entries"}</small></div>
+        <div><button type="button" aria-describedby="name-${i}" data-rename="${i}">Rename</button>
+        <button type="button" aria-describedby="name-${i}" data-delete-category="${i}">Delete</button></div></article>`;
+      })
+      .join("")}`,
+    "Add category",
+    (data) => {
+      names.push(categoryName(data.get("newCategory"), names));
+      return "#manage-categories";
+    },
+  );
+  function change(name, remove) {
+    const count = entriesUsing(books, name).length;
+    promptForm(
+      remove ? "Delete category?" : "Rename category",
+      `<b>${escape(name)}</b>
+      <p>This changes ${count} ${count === 1 ? "entry" : "entries"} across all months and groups, including unlinked groups. Amounts stay the same.</p>` +
+        (remove
+          ? count
+            ? `<label>Move entries to<select name="replacement" required><option value="">Choose a category</option>${categoryOptions(personal, null, { exclude: name })}</select></label>`
+            : ""
+          : `<label>New name<input required name="replacement" maxlength="32" value="${escape(name)}"></label>`),
+      remove ? "Delete category" : "Save name",
+      (data) => {
+        const target = changeCategory(
+          books,
+          name,
+          data.get("replacement") ?? "Other",
+          remove,
+        );
+        if (filter === name) filter = remove ? null : target;
+        return "#manage-categories";
+      },
+    );
+  }
+  for (const button of form.querySelectorAll("[data-rename]"))
+    button.onclick = () => change(names[button.dataset.rename], false);
+  for (const button of form.querySelectorAll("[data-delete-category]"))
+    button.onclick = () => change(names[button.dataset.deleteCategory], true);
+}
+
 function categoryReview(rows) {
   const proposals = rows.map(({ entry, book }) =>
     suggestCategory(
@@ -725,16 +792,16 @@ function categoryReview(rows) {
         ({ entry, book }, i) => `<div class="suggestion-row">
       <b>${escape(entry.label)}</b>
       <small>${entry.date} · ${escape(book.title)} · ${money(entry.amount, entry.currency)} total</small>
-      <label>Category<select name="choice${i}">${categories.map((c) => `<option value="${c}">${c === "Other" ? "Keep uncategorized" : c}</option>`).join("")}</select></label>
+      <label>Category<select name="choice${i}">${categoryOptions(personal, "Other", { other: "Keep uncategorized" })}</select></label>
       <div class="category-hint" hidden></div>
     </div>`,
       )
       .join("")}`,
     "Save categories",
     (data) => {
-      const chosen = rows.map((_, i) => data.get("choice" + i));
-      if (!chosen.every((c) => categories.includes(c)))
-        throw Error("Choose a category from the list.");
+      const chosen = rows.map((_, i) =>
+        readCategory(personal, data.get("choice" + i)),
+      );
       rows.forEach(({ entry }, i) => (entry.category = chosen[i]));
       return "#review-categories";
     },
@@ -761,7 +828,8 @@ function personalView(panel, keepPeriod = false) {
     (unlinked.length
       ? `<div class="unlinked">Excluded until you choose your share ${unlinked.map((b, i) => `<button data-link="${i}">${escape(b.title)} · Link me</button>`).join("")}</div>`
       : "") +
-    `<div class="transactions">${activity.length ? breakdown(data, filter) : ""}${activityList(data, filter, personal, escape, source)}</div>`;
+    `<div class="transactions">${breakdown(data, filter)}${activityList(data, filter, personal, source)}</div>`;
+  $("#manage-categories").onclick = manageCategories;
   const switchMonth = (value, typing = false) => {
     if (!validDate(value + "-01")) return;
     month = value;
@@ -906,7 +974,8 @@ function render() {
     personalView(panel);
     return;
   }
-  const { rows, transfers, total } = settle(g);
+  const result = settle(g);
+  const { total } = result;
   $("#members").innerHTML =
     g.people
       .map(
@@ -948,25 +1017,7 @@ function render() {
       }),
   );
   if (tab === 2) {
-    panel.innerHTML =
-      "<h2>Suggested payments</h2>" +
-      "<small>Payments are suggestions only. Keep repayments out of expenses so they do not inflate spending.</small>" +
-      (g.travel
-        ? `<p class="travel-note">Settle in <b>${g.currency}</b>. Each purchase uses its own saved rate. Check the original amounts and rates under Expenses.</p>`
-        : "") +
-      (transfers
-        .map(
-          (t) =>
-            `<article><b>${escape(t.from)} → ${escape(t.to)}</b><strong>${display(t.amount)}</strong></article>`,
-        )
-        .join("") || "All settled.") +
-      "<h2>How it adds up</h2>Paid minus share gives the balance. A positive balance means money back." +
-      rows
-        .map(
-          (r) =>
-            `<article><div><b>${escape(r.name)}</b><small>${r.members[0] === r.name ? "" : escape(r.members.join(", ")) + " · "}Paid ${display(r.paid)} · Share ${display(r.share)}</small></div><strong>${r.net > 0 ? "+" : ""}${display(r.net)}</strong></article>`,
-        )
-        .join("");
+    settlementView(panel, g, result, form, promptForm);
     return;
   }
   const review = tab === 1;

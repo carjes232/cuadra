@@ -1,5 +1,11 @@
 # Changes
 
+## 0.9.0
+
+- Record full or partial repayments under **Settle up**. Choose the actual people, review matching payments and remove incorrect records. Balances reflect repayments without changing purchases or budgets. Cuadra never moves money.
+- Create custom categories on the dashboard, during manual entry or while reviewing a receipt. Rename them across all months and groups, or move their entries to another category before deleting.
+- Saved journals now use format 5 for repayment history and custom categories. Versions 1–4 open in this build. Older builds cannot open format 5.
+
 ## 0.8.0
 
 - Explore six months of personal spending, compare income and expenses, see refunds and filter activity by category.

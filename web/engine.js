@@ -56,6 +56,7 @@ export function group(title, names, currency = "USD", travel = false) {
     people,
     wallets: people.map(() => ""),
     entries: [],
+    repayments: [],
   };
 }
 export function allocation(n, { amount, payer, participants, items }) {
@@ -139,6 +140,7 @@ export function settle({
   people,
   wallets,
   entries,
+  repayments = [],
   currency = "USD",
   travel = false,
 }) {
@@ -170,6 +172,29 @@ export function settle({
   }
   const rows = [...buckets.values()];
   for (const b of rows) b.net = b.paid - b.share;
+  // Repayments follow actual participants when wallets change. Historical
+  // payments remain valid even if an expense is edited or removed later.
+  if (!Array.isArray(repayments)) throw Error("Invalid repayment history.");
+  if (repayments.length) {
+    for (const b of rows) b.sent = b.received = 0;
+    for (const { from, to, amount } of repayments) {
+      if (
+        ![from, to].every((i) => Number.isInteger(i) && balances[i]) ||
+        from === to ||
+        !Number.isSafeInteger(amount) ||
+        amount < 1 ||
+        amount > 9999999999
+      )
+        throw Error("Check the repayment amount and both people.");
+      balances[from].sent += amount;
+      balances[to].received += amount;
+    }
+    for (const b of rows) {
+      if (![b.sent, b.received].every(Number.isSafeInteger))
+        throw Error("Repayment total too large.");
+      b.net += b.sent - b.received;
+    }
+  }
   if (
     ![total, ...rows.flatMap((b) => [b.net, b.paid, b.share])].every(
       Number.isSafeInteger,

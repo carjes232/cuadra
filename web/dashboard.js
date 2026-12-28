@@ -1,6 +1,7 @@
 import { monthly, budgetKey, validDate } from "./journal.js";
 import { currencyOptions, money } from "./money.js";
 import { quoteText } from "./exchange.js";
+import { escape } from "./html.js";
 
 export function shiftMonth(month, delta) {
   const [year, number] = month.split("-").map(Number);
@@ -27,7 +28,7 @@ const shortMonth = (month) =>
     "Nov",
     "Dec",
   ][Number(month.slice(-2)) - 1];
-const label = (c) => (c === "Other" ? "Uncategorized" : c);
+const label = (c) => (c === "Other" ? "Uncategorized" : escape(c));
 
 export function dashboard(books, month, combined = false) {
   if (!validDate(month + "-01")) throw Error("Choose a valid month.");
@@ -195,13 +196,13 @@ export function breakdown(data, filter) {
   const fmt = (v) => money(v, data.currency);
   const peak = Math.max(1, ...data.breakdown.map((c) => Math.abs(c.total)));
   return `<div class="breakdown">
-    <h2>By category</h2>
+    <div class="list-heading"><h2>By category</h2><button id="manage-categories" aria-label="Manage categories">Manage</button></div>
     ${
       data.breakdown.length
         ? data.breakdown
             .map(
               ({ category, total, refunds, gross }) => `
-      <button data-filter="${category}" aria-pressed="${filter === category}">
+      <button data-filter="${escape(category)}" aria-pressed="${filter === category}">
         <span>${label(category)}</span><b>${fmt(total)}</b>
         <progress aria-hidden="true" value="${Math.abs(total)}" max="${peak}"></progress>
         ${refunds ? `<small>${fmt(gross)} spent · ${fmt(refunds)} refunded</small>` : ""}
@@ -214,7 +215,7 @@ export function breakdown(data, filter) {
     </div>`;
 }
 
-export function activityList(data, filter, personal, escape, source) {
+export function activityList(data, filter, personal, source) {
   const fmt = (v) => money(v, data.currency);
   const rows = data.activity
     .map((row, i) => {

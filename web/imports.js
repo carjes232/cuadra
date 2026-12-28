@@ -2,7 +2,8 @@
 // Only printed observations cross this boundary. People, accounts and approvals
 // are supplied in Cuadra, never by the document.
 import { cents, settlementFor } from "./engine.js";
-import { validDate, categories } from "./journal.js";
+import { validDate } from "./journal.js";
+import { readCategory } from "./category-list.js";
 import { normalizeDigits, supported } from "./money.js";
 
 export const maxInput = 65536;
@@ -316,7 +317,7 @@ export function reviewedEntry(source, fields, book, personal) {
       ". Choose My spending, a matching group or a travel group.",
   );
   check(validDate(fields.date), "Choose a valid date from the source.");
-  check(categories.includes(fields.category), "Choose a category.");
+  const category = readCategory(personal, fields.category, fields.newCategory);
   check(
     ["expense", "refund", "income"].includes(fields.type) &&
       (fields.type !== "income" || book === personal),
@@ -348,7 +349,7 @@ export function reviewedEntry(source, fields, book, personal) {
   const entry = {
     label,
     date: fields.date,
-    category: fields.category,
+    category,
     currency: fields.currency,
     ...(fields.exchange === undefined ? {} : { exchange: fields.exchange }),
     ...(fields.rateSource === undefined

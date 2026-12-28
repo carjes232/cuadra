@@ -597,6 +597,7 @@ main {
   max-width: 100%;
 }
 .category-hint {
+  flex-wrap: wrap;
   color: #155237;
   background: #e5f1e8;
   font-size: 14px;
@@ -604,6 +605,7 @@ main {
 .category-hint button {
   background: white;
   flex: none;
+  max-width: 100%;
 }
 .suggestion-row {
   border-top: 1px solid #ced8cc;
@@ -767,9 +769,49 @@ select#view-currency {
 .breakdown button {
   width: 100%;
 }
+#manage-categories {
+  width: auto;
+  color: #146646;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.new-category,
+#repayment-preview,
+.settled {
+  background: #e5f1e8;
+  color: #155237;
+  border-radius: 8px;
+  padding: 12px;
+}
+.category-row small {
+  margin-top: 0;
+}
+.category-row > div:first-child {
+  min-width: min(125px, 100%);
+}
+.settlement h2 {
+  margin: 24px 0 4px;
+}
+.repay-row button {
+  background: #146646;
+  color: white;
+  border-color: #146646;
+}
+.repay-row button:hover {
+  background: #104731;
+}
+.repay-row strong,
+.payment-record strong {
+  font-size: 18px;
+}
+@media (max-width: 520px) {
+  .repay-row button {
+    width: 100%;
+  }
+}
 .breakdown [data-filter] {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px 14px;
   font-weight: 500;
   text-align: left;
@@ -917,12 +959,6 @@ select#view-currency {
   }
   #notice.unsaved {
     padding: 4px 8px;
-  }
-  .category-hint {
-    flex-wrap: wrap;
-  }
-  .category-hint button {
-    max-width: 100%;
   }
   #spent {
     font-size: 32px;

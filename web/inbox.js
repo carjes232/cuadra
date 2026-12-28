@@ -1,7 +1,9 @@
 import { allocation, group, settle, settlementFor } from "./engine.js";
 import { rateInput } from "./rate-input.js";
 import { suggestCategory, showSuggestion } from "./categories.js";
-import { categories, personalBook } from "./journal.js";
+import { personalBook } from "./journal.js";
+import { keepCategory } from "./category-list.js";
+import { categoryOptions, newCategoryField } from "./html.js";
 import { currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
 import { example } from "./inbox-example.js";
@@ -224,11 +226,12 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
         <label>Date<input type="date" id="transaction-date" value="${source.date ?? ""}"></label>
-        <label>Category<select id="category">${categories.map((c) => opt(c, c === "Other" ? "Uncategorized" : c, editing?.category === c)).join("")}</select></label>
+        <label>Category<select id="category">${categoryOptions(targets[0], editing?.category, { create: !sample })}</select></label>
         <label>Total (positive)<input inputmode="decimal" id="total" value="${decimal(Math.abs(source.amount))}"></label>
         <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${currencyOptions(source.currency)}</select></label>
       </div>
-      ${credit ? "<small>Check what this credit means. Skip transfers between accounts and repayments. Recording a credit does not settle a debt.</small>" : ""}
+      ${sample ? "" : newCategoryField}
+      ${credit ? "<small>Check what this credit means. Skip transfers between accounts and repayments. Record group repayments under Settle up.</small>" : ""}
       <div class="category-hint" hidden></div>
       <div class="rate-box" hidden></div>
       <div id="assignment"></div>
@@ -364,6 +367,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           $("#credit-type")?.value === "income"
             ? "Other"
             : $("#category").value,
+        newCategory: $("[name=newCategory]")?.value,
         date: $("#transaction-date").value,
         currency: $("#currency").value,
         exchange: rate.read(),
@@ -392,6 +396,9 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       }
       $("#category").closest("label").hidden =
         $("#credit-type")?.value === "income";
+      if (!sample)
+        $(".new-category").hidden =
+          $("#category").value !== "" || $("#credit-type")?.value === "income";
       showSuggestion(
         $(".category-hint"),
         $("#category"),
@@ -416,7 +423,10 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       if (source.items) $("#new-line").disabled = all(".line").length >= 50;
       const checked = $("#checked-photo");
       // A category is a personal label, independent of the photo and matching.
-      if (!["choice", "checked-photo", "category"].includes(event?.target.id)) {
+      if (
+        !["choice", "checked-photo", "category"].includes(event?.target.id) &&
+        event?.target.name !== "newCategory"
+      ) {
         decisions.replaceChildren();
         if (checked) checked.checked = false;
       }
@@ -487,6 +497,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         $("#post").disabled = true;
         return;
       }
+      if (!sample) keepCategory(targets[0], entry.category);
       if (editing) book.entries[book.entries.indexOf(editing)] = entry;
       else {
         book.entries.push(entry);

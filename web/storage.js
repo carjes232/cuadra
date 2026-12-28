@@ -1,4 +1,9 @@
-import { personalBook, restore, storageKey } from "./journal.js";
+import {
+  personalBook,
+  restore,
+  storageKey,
+  journalVersion,
+} from "./journal.js";
 
 // No writes until the user opts in. A stale tab must not silently undo a deletion.
 export function journalStore(getStorage) {
@@ -25,7 +30,10 @@ export function journalStore(getStorage) {
           state.changedElsewhere();
           return;
         }
-        const data = JSON.stringify({ version: 4, books: state.books });
+        const data = JSON.stringify({
+          version: journalVersion,
+          books: state.books,
+        });
         storage.setItem(storageKey, data);
         snapshot = data;
         state.enabled = true;
