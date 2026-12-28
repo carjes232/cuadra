@@ -411,6 +411,7 @@ export function previewImport(text) {
 export function reviewPlan(source, fields, book, books, queue, editing) {
   const entry = reviewedEntry(source, fields, book, books[0]);
   if (editing) entry.origins = editing.origins;
+  if (editing?.occurrence) entry.occurrence = editing.occurrence;
   const current = {
     ...source,
     origin: entry.origins[0],

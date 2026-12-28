@@ -1,12 +1,15 @@
 // Change this cache name whenever a shell asset changes. Old tabs finish on the old worker.
 importScripts("/reader-pack.js");
-const cacheName = "cuadra-shell-0.9.0-1-" + self.cuadraReaderFiles.length;
+const cacheName = "cuadra-shell-0.10.0-1-" + self.cuadraReaderFiles.length;
 const assets = [
   "/",
   "/index.html",
   "/app.js",
   "/categories.js",
   "/category-list.js",
+  "/calendar.js",
+  "/schedules.js",
+  "/planning.js",
   "/html.js",
   "/repayments.js",
   "/dashboard.js",

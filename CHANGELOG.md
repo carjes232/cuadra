@@ -1,5 +1,11 @@
 # Changes
 
+## 0.10.0
+
+- Schedule personal expenses and track subscriptions, renewals and estimated monthly and yearly costs by currency. Review each charge, link an existing expense or skip one date.
+- Set monthly category limits, copy last month’s limits and compare them with your share of spending after refunds.
+- Journal format 6 includes schedules, links and category budgets. It reads formats 1–5. Older versions cannot read journals saved in format 6.
+
 ## 0.9.0
 
 - Record full or partial repayments under **Settle up**. Choose the actual people, review matching payments and remove incorrect records. Balances reflect repayments without changing purchases or budgets. Cuadra never moves money.

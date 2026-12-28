@@ -3,16 +3,8 @@ import { currencyOptions, money } from "./money.js";
 import { quoteText } from "./exchange.js";
 import { escape } from "./html.js";
 
-export function shiftMonth(month, delta) {
-  const [year, number] = month.split("-").map(Number);
-  const offset = year * 12 + number - 1 + delta;
-  if (offset < 12 || offset >= 120000) return null;
-  return (
-    String(Math.floor(offset / 12)).padStart(4, "0") +
-    "-" +
-    String((offset % 12) + 1).padStart(2, "0")
-  );
-}
+import { shiftMonth } from "./calendar.js";
+export { shiftMonth };
 const shortMonth = (month) =>
   [
     "Jan",
@@ -65,6 +57,10 @@ export function dashboard(books, month, combined = false) {
   const otherTotals = [...current.otherCurrencies].map((code) =>
     monthly(books, month, code),
   );
+  const limits = categoryLimits(books[0], month, currency);
+  for (const [category] of limits)
+    if (!current.categories.has(category))
+      breakdown.push({ category, total: 0, refunds: 0, gross: 0 });
   return {
     ...current,
     month,
@@ -72,11 +68,27 @@ export function dashboard(books, month, combined = false) {
     trend,
     change,
     breakdown,
+    limits,
     uncategorized,
     otherTotals,
     net: current.missing ? null : current.income - current.spent,
     limit: books[0].budgets[budgetKey(month, currency)],
   };
+}
+
+export function categoryLimits(personal, month, currency) {
+  return new Map(
+    personal.categoryBudgets
+      .filter((b) => b.month === month && b.currency === currency)
+      .map((b) => [b.category, b.limit]),
+  );
+}
+
+export function budgetProgress(total, limit, currency) {
+  const used = Math.max(0, total);
+  const difference = money(Math.abs(limit - used), currency);
+  return `<small class="limit-summary ${used > limit ? "over" : ""}">${difference} ${used > limit ? "over" : "left"} · ${money(limit, currency)} limit</small>
+    <progress aria-label="Budget used" max="${limit}" value="${Math.min(used, limit)}"></progress>`;
 }
 
 // Zero is a shared baseline. Partial and absent months have distinct labels
@@ -110,13 +122,17 @@ function graph({ trend, currency }) {
     .join("");
 }
 
-export function period({ month, currency, combined }) {
+export function period({ month, currency, combined }, datesOnly = false) {
   return `<div class="period">
     <div class="date-switch"><button id="prev-month" aria-label="Previous month">‹</button>
     <input aria-label="Month" id="month" type="month" min="0001-01" max="9999-12" value="${month}">
     <button id="next-month" aria-label="Next month">›</button></div>
-    <select aria-label="View currency" id="view-currency">${currencyOptions(currency)}</select>
-    <button id="combine" aria-pressed="${combined}">${combined ? "Show " + currency + " only" : "All in " + currency}</button>
+    ${
+      datesOnly
+        ? ""
+        : `<select aria-label="View currency" id="view-currency">${currencyOptions(currency)}</select>
+    <button id="combine" aria-pressed="${combined}">${combined ? "Show " + currency + " only" : "All in " + currency}</button>`
+    }
     </div>`;
 }
 export function overview(data, filter = null) {
@@ -204,7 +220,13 @@ export function breakdown(data, filter) {
               ({ category, total, refunds, gross }) => `
       <button data-filter="${escape(category)}" aria-pressed="${filter === category}">
         <span>${label(category)}</span><b>${fmt(total)}</b>
-        <progress aria-hidden="true" value="${Math.abs(total)}" max="${peak}"></progress>
+        ${
+          data.limits.has(category)
+            ? data.missing
+              ? "<small>Budget comparison pending rates</small>"
+              : budgetProgress(total, data.limits.get(category), data.currency)
+            : `<progress aria-hidden="true" value="${Math.abs(total)}" max="${peak}"></progress>`
+        }
         ${refunds ? `<small>${fmt(gross)} spent · ${fmt(refunds)} refunded</small>` : ""}
       </button>`,
             )
@@ -243,7 +265,7 @@ export function activityList(data, filter, personal, source) {
       ${missing ? `<small class="missing">${row.invalidRate ? "Check the rate" : "Needs a rate"} · excluded</small>` : foreign && paid !== share ? `<small>I paid ${fmt(paid)}</small>` : ""}
     </div><strong>${missing ? "—" : (e.income ? "+" : "") + fmt(share)}</strong><div class="row-actions">
       ${key ? `<button data-rate="${i}">${missing ? "Add rate" : "Edit rate"}</button>` : ""}
-      ${book === personal ? `<button data-edit="${index}">Edit</button><button data-remove="${index}">Remove</button>` : `<button data-view="${i}">View group</button>`}
+      ${book === personal ? `${!e.income && e.amount > 0 && !e.occurrence ? `<button data-repeat-entry="${index}">Repeat</button>` : ""}<button data-edit="${index}">Edit</button><button data-remove="${index}">Remove</button>` : `<button data-view="${i}">View group</button>`}
     </div></article>`;
     })
     .join("");

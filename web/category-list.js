@@ -66,6 +66,16 @@ export function changeCategory(books, oldName, input, remove = false) {
     ? readCategory({ customCategories: remaining }, input)
     : categoryName(input, remaining);
   const entries = entriesUsing(books, oldName);
+  for (const schedule of personal.schedules)
+    if (schedule.category === oldName) schedule.category = target;
+  // Reassign purchases and future charges, never silently merge spending limits.
+  if (remove)
+    personal.categoryBudgets = personal.categoryBudgets.filter(
+      (b) => b.category !== oldName,
+    );
+  else
+    for (const budget of personal.categoryBudgets)
+      if (budget.category === oldName) budget.category = target;
   if (remove) names.splice(index, 1);
   else names[index] = target;
   for (const entry of entries) entry.category = target;

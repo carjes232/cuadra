@@ -1019,3 +1019,169 @@ select#view-currency {
     font-size: 27px;
   }
 }
+
+/* Personal planning */
+.plan-tabs {
+  display: flex;
+  border-bottom: 1px solid #ced8cc;
+  gap: 12px;
+}
+.plan-tabs button {
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: #52695f;
+  line-height: 1.25;
+}
+.plan-tabs [aria-pressed="true"] {
+  color: #146646;
+  border-color: currentColor;
+}
+#plan-notice {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  text-align: left;
+  font-weight: normal;
+  padding: 12px 16px;
+  margin: 14px 0;
+  gap: 8px;
+  background: #e4eee4;
+  color: #155237;
+}
+#plan-notice span b {
+  margin-right: 10px;
+}
+#plan-notice time {
+  white-space: nowrap;
+}
+.plan-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 14px;
+  padding: 22px;
+  gap: 20px;
+  color: #faf9f3;
+  background: #153c31;
+}
+.plan-summary > div + div {
+  border-left: 1px solid #ffffff40;
+  padding-left: 22px;
+}
+.plan-summary b {
+  font-size: 15px;
+}
+.plan-summary strong {
+  display: block;
+  font: 30px/1.2 Georgia;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.plan-summary small {
+  color: #d8e9df;
+}
+.plan-actions {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+#add-subscription {
+  border: 1px solid #719484;
+}
+.planner h2 {
+  margin: 18px 0 6px;
+}
+.planner article strong {
+  font-variant-numeric: tabular-nums;
+}
+.planner .row-actions button:first-child {
+  color: #12573d;
+  background: #e1ede3;
+  border-color: #ccdecf;
+}
+.planner .row-actions button:hover {
+  background: #cbe2d1;
+}
+.limit-row,
+.limit-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 4px 14px;
+  align-items: center;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.limit-row {
+  padding: 14px 8px;
+  font-size: 16px;
+  border-bottom: 1px solid #ced8cc;
+  border-radius: 0;
+}
+.limit-row small,
+.limit-row progress {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.limit-row progress {
+  accent-color: #277556;
+  height: 12px;
+}
+.limit-summary.over {
+  color: #953e12;
+  font-weight: 700;
+}
+.limit-summary.over + progress {
+  accent-color: #b44817;
+}
+.breakdown .over + progress::-webkit-progress-value {
+  background: #b44817;
+}
+.breakdown .over + progress::-moz-progress-bar {
+  background: #b44817;
+}
+.limit-input {
+  grid-template-columns: minmax(0, 1fr) 50%;
+}
+.limit-input input {
+  min-width: 0;
+  text-align: right;
+  margin-top: 0;
+}
+#charge-choice select {
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .plan-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .plan-tabs button {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .plan-summary {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 14px;
+  }
+  .plan-summary > div + div {
+    padding: 14px 0 0;
+    border: none;
+    border-top: 1px solid #ffffff40;
+  }
+  .plan-summary strong {
+    font-size: 24px;
+  }
+  .plan-actions button {
+    flex: 1 0 auto;
+    font-size: 13px;
+  }
+  .planner article .row-actions {
+    width: 100%;
+  }
+  .planner article .row-actions button {
+    padding-inline: 8px;
+  }
+}

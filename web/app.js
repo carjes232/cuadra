@@ -29,6 +29,13 @@ import {
 } from "./category-list.js";
 import { escape, categoryOptions, newCategoryField } from "./html.js";
 import { settlementView } from "./repayments.js";
+import {
+  planningView,
+  budgetView,
+  scheduleForm,
+  planningNotice,
+} from "./planning.js";
+import { scheduleReport } from "./schedules.js";
 import { budgetKey, localDate, storageKey, validDate } from "./journal.js";
 import { journalStore } from "./storage.js";
 import { setupOffline, receiptDraft } from "./offline.js";
@@ -129,6 +136,8 @@ function unsaved() {
     (books.length > 1 ||
       personal.entries.length > 0 ||
       personal.customCategories.length > 0 ||
+      personal.schedules.length > 0 ||
+      personal.categoryBudgets.length > 0 ||
       Object.keys(personal.budgets).length > 0)
   );
 }
@@ -295,8 +304,12 @@ function wallets() {
   );
 }
 function source(e) {
+  const marker = e.occurrence
+    ? `<small>Recurring · Due ${e.occurrence.due}</small>`
+    : "";
   if (e.origins)
     return (
+      marker +
       "<small>" +
       (e.items
         ? "Receipt · " +
@@ -308,7 +321,7 @@ function source(e) {
     );
   return e.id
     ? `<small>${escape(e.id)} · ${escape(e.time)} · Ref ${escape(e.ref)}</small>`
-    : "";
+    : marker;
 }
 function rowTarget(index, length) {
   if (length) return '[data-edit="' + Math.min(index, length - 1) + '"]';
@@ -329,6 +342,9 @@ function remove(entry, index, review) {
         quoteText(e.exchange, e.rateSource)
       : "") +
     source(e) +
+    (e.occurrence
+      ? "<p>Removing this expense returns its scheduled charge to review.</p>"
+      : "") +
     (review
       ? "<p>" + escape(e.reason) + "</p>You can undo this skip in Review."
       : refundNotice(e));
@@ -403,6 +419,10 @@ function edit(entry, index, candidate = false, image = null) {
     index !== undefined && !candidate ? "Confirm edit" : "Confirm & post",
     (d) => {
       const row = read(d);
+      if (row.occurrence && (row.income || row.amount < 0))
+        throw Error(
+          "Unlink the charge in Bills & subscriptions before changing its type.",
+        );
       if (g !== sample && !row.income)
         row.category = readCategory(
           personal,
@@ -436,6 +456,7 @@ function edit(entry, index, candidate = false, image = null) {
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
       followEntry(target, row);
+      if (solo) tab = 0;
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
         return rowTarget(index, candidate ? pending.length : g.entries.length);
@@ -746,13 +767,19 @@ function manageCategories() {
   );
   function change(name, remove) {
     const count = entriesUsing(books, name).length;
+    const plans = personal.schedules.filter((s) => s.category === name).length;
+    const limits = personal.categoryBudgets.filter(
+      (b) => b.category === name,
+    ).length;
     promptForm(
       remove ? "Delete category?" : "Rename category",
       `<b>${escape(name)}</b>
-      <p>This changes ${count} ${count === 1 ? "entry" : "entries"} across all months and groups, including unlinked groups. Amounts stay the same.</p>` +
+      <p>This changes ${count} ${count === 1 ? "entry" : "entries"} across all months and groups, including unlinked groups. Amounts stay the same.</p>
+      ${plans ? `<p>${plans} recurring schedule(s) will also change.</p>` : ""}
+      ${limits ? `<p>Category budgets affected · ${limits}. ${remove ? "These limits will be removed. Other limits stay unchanged." : "Your limits will keep the new name."}</p>` : ""}` +
         (remove
-          ? count
-            ? `<label>Move entries to<select name="replacement" required><option value="">Choose a category</option>${categoryOptions(personal, null, { exclude: name })}</select></label>`
+          ? count || plans
+            ? `<label>Move to<select name="replacement" required><option value="">Choose a category</option>${categoryOptions(personal, null, { exclude: name })}</select></label>`
             : ""
           : `<label>New name<input required name="replacement" maxlength="32" value="${escape(name)}"></label>`),
       remove ? "Delete category" : "Save name",
@@ -816,20 +843,68 @@ function categoryReview(rows) {
 
 function personalView(panel, keepPeriod = false) {
   const data = dashboard(books, month, personal.combined);
+  const report = scheduleReport(books, month);
+  function showPage(page, selected = month) {
+    tab = page;
+    month = selected;
+    personalView(panel);
+    $(`[data-page="${tab}"]`).focus();
+  }
+  const context = {
+    books,
+    data,
+    report,
+    form,
+    promptForm,
+    manageCategories,
+    goToMonth(selected) {
+      showPage(1, selected);
+    },
+    showSchedule(date) {
+      tab = 1;
+      month = date.slice(0, 7);
+    },
+    showCategory(category) {
+      filter = category;
+      showPage(0);
+    },
+  };
   const { activity } = data;
   const unlinked = books.filter(
     (b) => b.me === null && b.entries.some((e) => e.date.startsWith(month)),
   );
-  if (!keepPeriod)
+  if (!keepPeriod) {
     panel.innerHTML =
-      addButtons() + period(data) + '<div id="month-content"></div>';
-  $("#month-content").innerHTML =
-    overview(data, filter) +
-    (unlinked.length
-      ? `<div class="unlinked">Excluded until you choose your share ${unlinked.map((b, i) => `<button data-link="${i}">${escape(b.title)} · Link me</button>`).join("")}</div>`
-      : "") +
-    `<div class="transactions">${breakdown(data, filter)}${activityList(data, filter, personal, source)}</div>`;
-  $("#manage-categories").onclick = manageCategories;
+      addButtons() +
+      `<div class="plan-tabs" role="group" aria-label="Personal views">
+      ${["Overview", "Bills &amp; subscriptions", "Budgets"].map((name, i) => `<button data-page="${i}" aria-pressed="${tab === i}">${name}</button>`).join("")}</div>` +
+      period(data, tab === 1) +
+      '<div id="month-content"></div>';
+    for (const button of panel.querySelectorAll("[data-page]"))
+      button.onclick = () => showPage(Number(button.dataset.page));
+    photoControls();
+  }
+  const content = $("#month-content");
+  if (tab === 1) planningView(content, context);
+  else if (tab === 2) budgetView(content, context);
+  else {
+    content.innerHTML =
+      overview(data, filter) +
+      planningNotice(report) +
+      (unlinked.length
+        ? `<div class="unlinked">Excluded until you choose your share ${unlinked.map((b, i) => `<button data-link="${i}">${escape(b.title)} · Link me</button>`).join("")}</div>`
+        : "") +
+      `<div class="transactions">${breakdown(data, filter)}${activityList(data, filter, personal, source)}</div>`;
+    $("#manage-categories").onclick = manageCategories;
+    if ($("#plan-notice"))
+      $("#plan-notice").onclick = (event) =>
+        showPage(1, event.currentTarget.dataset.billMonth);
+    for (const button of panel.querySelectorAll("[data-repeat-entry]"))
+      button.onclick = () =>
+        scheduleForm(context, {
+          entry: personal.entries[button.dataset.repeatEntry],
+        });
+  }
   const switchMonth = (value, typing = false) => {
     if (!validDate(value + "-01")) return;
     month = value;
@@ -846,6 +921,7 @@ function personalView(panel, keepPeriod = false) {
   $("#next-month").disabled = !shiftMonth(month, 1);
   $("#prev-month").onclick = () => switchMonth(shiftMonth(month, -1));
   $("#next-month").onclick = () => switchMonth(shiftMonth(month, 1));
+  if (tab === 1) return;
   for (const button of panel.querySelectorAll("[data-month]")) {
     button.onclick = () => switchMonth(button.dataset.month);
     button.onfocus = button.onmouseenter = () =>
@@ -882,6 +958,7 @@ function personalView(panel, keepPeriod = false) {
         activity,
         true,
       );
+  if (tab === 2) return;
   const filterBy = (category) => {
     filter = category;
     personalView(panel);
@@ -894,7 +971,6 @@ function personalView(panel, keepPeriod = false) {
     b.onclick = () =>
       filterBy(b.dataset.filter === filter ? null : b.dataset.filter);
   if ($("#clear-filter")) $("#clear-filter").onclick = () => filterBy(null);
-  photoControls();
   for (const b of panel.querySelectorAll("[data-rate]"))
     b.onclick = () => editReportRate(activity[b.dataset.rate], activity);
   for (const b of panel.querySelectorAll("[data-link]"))

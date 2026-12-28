@@ -8,8 +8,10 @@ import {
 import { money, supported } from "./money.js";
 import { convertedSplit, quoteRate } from "./exchange.js";
 import { categoryList, categoryName } from "./category-list.js";
+import { localDate, validDate } from "./calendar.js";
+import { restorePlanning, checkOccurrences } from "./schedules.js";
 
-export const journalVersion = 5;
+export const journalVersion = 6;
 export const storageKey = "cuadra.journal";
 export const budgetKey = (month, currency) => month + ":" + currency;
 export const reportKey = (day, source, base) => [day, source, base].join(":");
@@ -23,25 +25,11 @@ export const personalBook = () => ({
   budgets: {},
   reportRates: {},
   customCategories: [],
+  schedules: [],
+  categoryBudgets: [],
 });
 
-// Use the device calendar. UTC may already be the next day.
-export function localDate(now = new Date()) {
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-export function validDate(value) {
-  return (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value)) &&
-    new Date(value).toISOString().slice(0, 10) === value
-  );
-}
+export { localDate, validDate };
 
 // A group row belongs to exactly one book. Personal totals are projections, never copies.
 export function monthly(books, month, currency = "USD", combined = false) {
@@ -184,7 +172,7 @@ export function repaymentPlan(book, payment) {
 export function restore(text) {
   const saved = JSON.parse(text);
   requireValid(
-    [1, 2, 3, 4, journalVersion].includes(saved.version) &&
+    [1, 2, 3, 4, 5, journalVersion].includes(saved.version) &&
       Array.isArray(saved.books) &&
       saved.books.length,
   );
@@ -209,7 +197,7 @@ export function restore(text) {
     requireValid(supported(code));
     return code;
   }
-  return saved.books.map((raw, index) => {
+  const books = saved.books.map((raw, index) => {
     if (saved.version < 4 || !index)
       requireValid(raw.travel === undefined || raw.travel === false);
     else requireValid(typeof raw.travel === "boolean");
@@ -221,7 +209,11 @@ export function restore(text) {
       Array.isArray(raw.wallets) && raw.wallets.length === book.people.length,
     );
     if (index) {
-      requireValid(raw.customCategories === undefined);
+      requireValid(
+        raw.customCategories === undefined &&
+          raw.schedules === undefined &&
+          raw.categoryBudgets === undefined,
+      );
       if (saved.version >= 5 || raw.repayments !== undefined) {
         requireValid(
           Array.isArray(raw.repayments) &&
@@ -243,6 +235,7 @@ export function restore(text) {
     } else {
       requireValid(raw.repayments === undefined);
       book.customCategories = names;
+      Object.assign(book, restorePlanning(raw, allowed, saved.version));
       requireValid(
         raw.me === 0 &&
           raw.people.length === 1 &&
@@ -298,6 +291,7 @@ export function restore(text) {
         exchange,
         rateSource,
         income,
+        occurrence,
         origins,
         items,
       }) => {
@@ -321,6 +315,12 @@ export function restore(text) {
           category,
           income,
         };
+        if (occurrence !== undefined) {
+          requireValid(
+            saved.version >= 6 && occurrence && !income && amount > 0,
+          );
+          entry.occurrence = { id: occurrence.id, due: occurrence.due };
+        }
         if (exchange !== undefined) {
           requireValid(
             saved.version >= 4 &&
@@ -390,4 +390,6 @@ export function restore(text) {
     if (index) settle(book);
     return book;
   });
+  checkOccurrences(books);
+  return books;
 }

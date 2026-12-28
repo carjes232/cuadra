@@ -2,7 +2,7 @@
 
 Track your own spending and split a dinner, household bill or trip. See how much you paid, how much was yours and who owes whom. The browser demo uses fictional data, with no account or API keys.
 
-Start with personal spending and add groups when you need them. Choose the currency of each purchase. Cuadra shows a separate budget and total for each currency. Local saving is optional. The optional [read-only MCP demo](MCP.md) can check fictional drafts and explain a fixed example. It cannot see your browser edits.
+Start with personal spending and add groups when you need them. [Track bills and subscriptions](#track-bills-and-subscriptions) and [budget by category](#set-category-budgets) in each currency. Local saving is optional. The optional [read-only MCP demo](MCP.md) can check fictional drafts and explain a fixed example. It cannot see your browser edits.
 
 ## Try it locally
 
@@ -23,13 +23,33 @@ If you have the preview ZIP with the reader included, extract it and run `npm st
 
 **Combined view** · Choose a reporting currency, then **All in** that currency. Each entry counts once. If a linked travel group settles in the reporting currency, the report uses your exact settlement share. Other foreign entries use a report rate for the purchase date and pair, in either direction. **Review rates** steps through missing pairs one at a time. Use **Add rate** or **Edit rate** to enter either direction, or opt into a daily lookup for that dialog. Report rates never change a purchase, group settlement or budget. A partial report flags excluded entries and withholds the net and budget comparison. The first linked trip with a foreign expense opens the combined view in its settlement currency unless you already picked a mode. **Save on device** remembers your chosen mode and reporting currency on reload.
 
+## Track bills and subscriptions
+
+1. In **My spending → Bills & subscriptions**, choose **+ Subscription**. Try `Movie night` for `12` USD every month, starting today. Choose **Leisure** and **Save schedule**.
+2. Look for **$12/month** and **$144/year**. Spending stays unchanged. Under **Budgets**, set a **Leisure** limit of `20` for this month in USD.
+3. Go back to **Bills & subscriptions → Review**. Check the amount and date, then choose **Confirm & post** for the fictional purchase. With no other Leisure spending, you now have **$8 left**. The next renewal appears on **Overview**.
+
+Use **+ Recurring expense** for bills like rent. Or select **Repeat** on a personal expense to use that purchase as the first payment. Choose weekly, every two weeks, monthly, quarterly or yearly. Check the first three dates before saving. A January 31 bill falls on February’s last day, then returns to March 31.
+
+**Review each date.** You can change the amount, category and payment date for one charge. Only record payments that have happened. **Skip** leaves one date out and can be undone. If a personal purchase or receipt in the same currency has a matching amount or name within seven days of the due or payment date, Cuadra asks you to check it. Link the existing purchase to keep its original details, or explicitly confirm a separate charge. Check your journal too. This search can miss matches and excludes group entries.
+
+**Manage the schedule.** Edit the usual price to update unrecorded dates. After a payment or skip, the calendar and currency stay fixed. **Pause** hides outstanding dates and excludes the schedule from estimates. **Resume** brings back all unreviewed dates, including those during the pause. **Unlink** reopens one date and keeps the purchase. **Stop tracking** removes the schedule and its skips, preserving all purchases.
+
+Renewal reminders appear in Cuadra when you open the dashboard. There are no background alerts, automatic postings, payments or provider cancellations. **Left to review** covers the selected month. Subscription costs use current prices and 52, 26, 12, 4 or 1 payment per year depending on the schedule. The monthly estimate divides that amount by 12. Estimates stay in each original currency.
+
+## Set category budgets
+
+In **My spending → Budgets**, choose a month and reporting currency. Choose **Set category budgets**, enter one or more limits and select **Save limits**. You can set limits before you have any purchases. Select a category to see what you spent. **Fill blanks from last month** copies limits for the same currency and keeps amounts already entered. Clear a field and save to remove that limit.
+
+Category limits and the overall monthly budget are independent. Cuadra warns if the limits add up to more than the overall budget. Each uses confirmed purchases and your share of linked group spending, after refunds. The payment date determines the month. Pending bills, income and repayments use none of the budget. In a combined report, finish **Review rates** to see how much is left.
+
 ## Create and manage categories
 
 Under **My spending → By category**, choose **Manage**. Enter a name such as `Outings` and choose **Add category**. You can also choose **+ New category…** when entering an expense or reviewing a receipt. The new label is added when you confirm. Canceling a draft leaves the list unchanged.
 
 Custom categories appear in your personal journal, groups, receipt reviews and **Review categories**. Use a name up to 32 characters long. Capitalization and extra spaces do not distinguish names. Built-in labels are fixed. Select a category on the dashboard to filter the chart and activity.
 
-**Rename** updates past entries across all months and groups, including unlinked groups. **Delete** shows how many entries will change. For a category with entries, choose where to move them, including **Uncategorized** if you want to review them later. Deleting a label keeps every transaction.
+**Rename** updates schedules, limits and past entries across all months and groups, including unlinked groups. **Delete** shows how many entries, schedules and limits will change. Choose where to move any purchases and schedules, including **Uncategorized** if you want to review them later. Deleting a label removes its limits and keeps every transaction. Limits on the destination category stay unchanged.
 
 ## Review category suggestions
 
@@ -125,9 +145,9 @@ Repayments stay attached to the people involved when wallets change. A later ref
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service. Saved versions 1 and 2 open as USD, including existing budgets. Version 3 keeps its existing currencies. Travel mode starts off in older groups. Version 4 keeps its existing travel settings and rates. Older journals start with no repayment history or custom categories.
+**Save on device** stores your personal journal, schedules, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service.
 
-**Before upgrading**, close older tabs. Opening a saved journal leaves the original data untouched until a save. The next save writes format 5. Builds before 0.9.0 cannot read this format. If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
+**Before upgrading**, close older tabs. Cuadra reads journal formats 1–5. Formats 1 and 2 open in USD, including existing budgets. Later formats keep their currencies, travel rates, repayments and custom categories where available. Existing purchases never create schedules automatically. Opening a journal leaves the original data untouched until a save. **The next save writes format 6. Builds before 0.10.0 cannot read it.** If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
 
 ## Enter from a screenshot
 
@@ -161,7 +181,7 @@ For foreign expenses, Cuadra converts the total using exact integer ratios and r
 
 ## Develop
 
-Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, custom categories, offline category suggestions, refunds, full and partial repayments, shared wallets and a simulated browser AI model. It does not automate the operating system’s install or share menus.
+Run `npm ci` to install locked dependencies and `npm test` for engine, server, MCP and release checks. For the browser check, run `npx playwright install chromium --only-shell` then `npm run smoke`. To use an installed compatible browser on a POSIX shell, set `BROWSER_CHANNEL` to its automation channel when running the smoke test. Tests use fictional inputs and temporary loopback ports. The daily rate test intercepts requests and uses simulated replies, so it can run without the public service. The browser suite exercises mobile layouts, a simulated share, opt-in saving, a cold offline launch after stopping the server, the inbox, real offline English and Spanish receipt scans, currency isolation, linked group shares, travel rates, the personal dashboard, subscription renewals, bill and receipt linking, category budgets, custom categories, offline category suggestions, refunds, full and partial repayments, shared wallets and a simulated browser AI model. It does not automate the operating system’s install or share menus.
 
 See [MCP setup and boundaries](MCP.md), [security](SECURITY.md) and [dependency inventory](DEPENDENCIES.md). See the [changelog](CHANGELOG.md) and [versioning guide](RELEASING.md) for release checks.
 
