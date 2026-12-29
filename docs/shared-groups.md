@@ -7,10 +7,22 @@ Use a shared group for a trip, dinner or household where several people add purc
 1. Sign in and choose **Shared groups → Create shared group**. Enter a title, your group display name and the currency. Use fictional details in this preview.
 2. Choose **Invite someone** and copy the link before closing. Open it in a second browser profile on the same computer for a local test. A loopback address works only on that machine. For separate devices, both people need access to the same hosted installation.
 3. Sign in or create an account in the second profile. Check which account is signed in, enter a distinct group name for yourself and choose **Request access**. Tell the owner the verification code through a trusted channel. No purchase information is visible yet.
-4. In the owner profile, refresh the group and compare the code with the requester. Approve only if it matches. If the link was forwarded, reject the unexpected request and create a new link. Unused invitations and pending requests expire 24 hours after creation. Owners can revoke invitations. Applicants can withdraw.
-5. Refresh **Shared groups** in the second profile and open the group. Each member can now see all group entries, including earlier ones. Select **Add expense**, enter the description, date and amount, choose the payer and check who shares it. Choose **Confirm expense**. Refresh on the other device to see changes.
+4. In the owner profile, keep the group open and compare the code with the requester. Approve only if it matches. If the link was forwarded, reject the unexpected request and create a new link. Unused invitations and pending requests expire 24 hours after creation. Owners can revoke invitations. Applicants can withdraw.
+5. In the second profile, wait for the group to appear in **Shared groups** and open it. Each member can now see all group entries, including earlier ones. Select **Add expense**, enter the description, date and amount, choose the payer and check who shares it. Choose **Confirm expense**.
 
 For example, if one person pays €50 for dinner and the other pays €20 for a taxi, with both splitting everything equally, the group records €70. The taxi payer owes the dinner payer €15. Suggested repayments never move money.
+
+## Follow spending together
+
+The open group or group list checks for updates every five seconds while the tab is visible. Changes to invitations, membership, purchases, balances and budgets appear automatically. Updates pause while you fill in a form or review a receipt. Use **Refresh** to check immediately.
+
+The owner can **Set group budget** for the whole trip or activity. Everyone sees the same target and amount left or over. With a €60 target, the example above is €10 over. Going over the target does not block purchases or change repayments. The owner can edit or remove the target. It does not reset monthly.
+
+## Scan a receipt
+
+Choose **Scan receipt**, pick an image, select English or Spanish and choose **Read receipt**. For a local example use [the fictional Spanish receipt](../examples/recibo-eur.png) in a EUR group. Compare the photo with the editable description, date and total. Check the currency carefully when the reader cannot find one. A detected currency mismatch stops the scan. Use **Enter manually** if the reader is unavailable or you need to enter a converted amount.
+
+Choose the payer and who splits the total equally. Check the confirmation box and choose **Confirm expense**. Members see the same fields as a manual purchase. The photo and item lines stay on your device and are discarded when you leave the review. There is no shared image archive or item-level split. Check for an existing entry before posting a receipt someone else may have entered.
 
 ## What members control
 

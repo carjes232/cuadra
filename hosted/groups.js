@@ -21,6 +21,8 @@ export function sharedGroups(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS spaces(
  id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  title TEXT NOT NULL,currency TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS group_budgets(
+ space TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE, amount INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS seats(
  id INTEGER PRIMARY KEY AUTOINCREMENT, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
  account INTEGER REFERENCES users(id) ON DELETE SET NULL, alias TEXT NOT NULL,
@@ -126,10 +128,31 @@ export function sharedGroups(db) {
     const owner = group.owner === user;
     if (action === "view") {
       const index = (key) => seats.findIndex((m) => m.id === key);
-      const entries = query(
+      const purchases = query(
         "SELECT * FROM expenses WHERE space=? ORDER BY rowid",
         space,
-      ).map((e) => ({
+      );
+      const budget =
+        query("SELECT amount FROM group_budgets WHERE space=?", space)[0]
+          ?.amount ?? null;
+      const invites = owner
+        ? query(
+            "SELECT id,alias,code,expires FROM invitations WHERE space=?",
+            space,
+          )
+        : [];
+      const revision = digest(
+        JSON.stringify([
+          space,
+          me.id,
+          seats.map((m) => [m.id, m.account !== null]),
+          budget,
+          invites,
+          purchases,
+        ]),
+      );
+      if (b.known === revision) return { unchanged: true };
+      const entries = purchases.map((e) => ({
         id: e.id,
         currency: group.currency,
         label: e.label,
@@ -152,12 +175,9 @@ export function sharedGroups(db) {
           name: m.alias,
           active: m.account !== null,
         })),
-        invites: owner
-          ? query(
-              "SELECT id,alias,code,expires FROM invitations WHERE space=?",
-              space,
-            )
-          : [],
+        invites,
+        budget,
+        revision,
         entries,
         ...settle({
           people,
@@ -227,6 +247,20 @@ export function sharedGroups(db) {
       return {};
     }
     check(owner, 403);
+    if (action === "budget") {
+      if (b.amount === null)
+        run("DELETE FROM group_budgets WHERE space=?", space);
+      else {
+        let amount;
+        try {
+          amount = cents(b.amount, group.currency);
+        } catch {
+          check(false);
+        }
+        run("INSERT OR REPLACE INTO group_budgets VALUES(?,?)", space, amount);
+      }
+      return {};
+    }
     if (action === "delete") {
       run("DELETE FROM spaces WHERE id=?", space);
       return {};

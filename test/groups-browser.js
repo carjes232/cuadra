@@ -14,7 +14,7 @@ try {
   const errors = [];
   async function signup(url) {
     const p = await browser.newPage({ viewport: { width: 360, height: 760 } });
-    p.setDefaultTimeout(8000);
+    p.setDefaultTimeout(15000);
     p.on("pageerror", (e) => errors.push(e.name));
     await p.goto(url);
     if (url !== origin) await p.waitForSelector("#invite-note");
@@ -42,11 +42,9 @@ try {
   await submit(b);
   await b.waitForSelector("[data-withdraw]");
   assert.doesNotMatch(await b.innerText("#groups-panel"), /Island weekend/);
-  await a.click("#group-refresh");
   a.once("dialog", (d) => d.accept());
   await a.click("[data-approve]");
   await a.waitForSelector("[data-remove]", { state: "attached" });
-  await b.click("#group-refresh");
   await b.click("[data-space]");
   async function add(p, title, amount) {
     await p.click("#group-add");
@@ -56,12 +54,17 @@ try {
     await p.waitForSelector("#group-add");
     assert.ok((await p.innerText("#groups-panel")).includes(title));
   }
+  await a.click("#group-budget");
+  await a.fill("#groups-panel [name=amount]", "60");
+  await submit(a);
+  await b.getByText(/EUR 60.00 left/).waitFor();
+  assert.equal(await b.locator("#group-budget").count(), 0);
   await add(a, "Dinner", "50");
   await add(b, "Taxi", "20");
-  await a.click("#group-refresh");
   await a.getByText(/Guest → Host · EUR 15.00/).waitFor();
   for (const p of [a, b]) {
     assert.match(await p.innerText("#groups-panel"), /EUR 70.00/);
+    assert.match(await p.innerText("#groups-panel"), /EUR 10.00 over budget/);
     assert.ok(
       await p.evaluate(
         () =>
@@ -70,11 +73,63 @@ try {
       ),
     );
   }
+  const writes = [];
+  b.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/api/groups"))
+      writes.push(r.postDataJSON());
+  });
+  await b.click("#group-scan");
+  await b.setInputFiles(
+    "#groups-panel [name=photo]",
+    "examples/recibo-cop.png",
+  );
+  await b.selectOption("#groups-panel [name=language]", "spa");
+  await submit(b);
+  await b
+    .locator("#group-error")
+    .filter({ hasText: /COP/ })
+    .waitFor({ timeout: 40000 });
+  await b.setInputFiles(
+    "#groups-panel [name=photo]",
+    "examples/recibo-eur.png",
+  );
+  await b.selectOption("#groups-panel [name=language]", "spa");
+  await submit(b);
+  await b.waitForSelector("#group-photo", { timeout: 40000 });
+  assert.equal(await b.inputValue("#groups-panel [name=amount]"), "23.54");
+  await submit(b);
+  assert.equal(writes.filter((w) => w.action === "add").length, 0);
+  await b.check("#group-checked");
+  await b.fill("#groups-panel [name=label]", "Cafe");
+  assert.equal(await b.isChecked("#group-checked"), false);
+  await a.click("#group-budget");
+  await a.click("#group-clear");
+  await a.waitForSelector("#group-budget");
+  await a.waitForResponse(
+    (r) => r.url().endsWith("/api/groups") && r.request().postDataJSON().known,
+  );
+  assert.equal(await b.inputValue("#groups-panel [name=label]"), "Cafe");
+  await b.check("#group-checked");
+  await submit(b);
+  await a.getByText(/EUR 93.54/).waitFor();
+  await b.getByText(/EUR 93.54/).waitFor();
+  assert.doesNotMatch(await b.innerText("#groups-panel"), /over budget/);
+  const added = writes.filter((w) => w.action === "add");
+  assert.equal(added.length, 1);
+  assert.deepEqual(Object.keys(added[0]).sort(), [
+    "action",
+    "amount",
+    "date",
+    "id",
+    "label",
+    "participants",
+    "payer",
+    "space",
+  ]);
   await a.click("#groups-panel summary");
   a.once("dialog", (d) => d.accept());
   await a.click("[data-remove]");
   await a.getByText(/Guest .left./).waitFor();
-  await b.click("#group-refresh");
   await b.waitForSelector("#group-error:not(:empty)");
   await a.click("#groups-panel summary");
   a.once("dialog", (d) => d.accept());
@@ -92,7 +147,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two accounts, invitation signup, approval, shared expenses, settlement, removal and cleanup passed.",
+    "Two accounts, invitation signup, approval, live updates, group budget, local Spanish receipt review, settlement, removal and cleanup passed.",
   );
 } finally {
   await browser?.close();

@@ -404,6 +404,21 @@ test("Shared groups isolate private data, require consent and preserve historica
   await call(a, "approve", { space, invite, code });
   const g = await view(b);
   assert.equal(g.members.length, 2);
+  assert.equal(g.budget, null);
+  assert.deepEqual(await call(b, "view", { space, known: g.revision }), {
+    unchanged: true,
+  });
+  await call(b, "budget", { space, amount: "12" }, 403);
+  for (const amount of ["0", "-2", "4.666", 123])
+    await call(a, "budget", { space, amount }, 400);
+  await call(a, "budget", { space, amount: "60,01" });
+  assert.equal(
+    (await call(b, "view", { space, known: g.revision })).budget,
+    6001,
+  );
+  await call(b, "budget", { space, amount: null }, 403);
+  await call(a, "budget", { space, amount: null });
+  assert.equal((await view(b)).budget, null);
   assert.doesNotMatch(
     JSON.stringify(g),
     /private_|journal|inbox|account|guard/,

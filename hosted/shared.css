@@ -62,3 +62,22 @@
 #shared {
   border: 1px solid #92b7ac;
 }
+
+.group-body progress {
+  width: 100%;
+  accent-color: #176556;
+}
+.group-body .over {
+  color: #913d18;
+  font-weight: bold;
+}
+#group-photo {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+}
+.group-body input[type="file"] {
+  width: 100%;
+  min-width: 0;
+}
