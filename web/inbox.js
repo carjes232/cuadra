@@ -231,13 +231,18 @@ export async function createInbox({
     badge();
   }
   dialog.onclose = () => {
+    // A queued close event can arrive after a new view has already opened.
+    if (dialog.open) return;
     cleanup();
     dialog.replaceChildren();
     batch = personal;
     badge();
   };
   badge();
-  open.onclick = () => list();
+  open.onclick = () => {
+    batch = personal;
+    list();
+  };
 
   function list(message = "", posted = false) {
     const { queue, books: targets } = batch;
@@ -1022,8 +1027,12 @@ export async function createInbox({
   }
 
   return {
-    upload: add,
+    upload(file) {
+      batch = personal;
+      add(file);
+    },
     edit(book, entry) {
+      batch = personal;
       const origin = entry.origins[0];
       review(
         {

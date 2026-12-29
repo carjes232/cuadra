@@ -108,8 +108,21 @@ try {
   await click("#open-inbox");
   await draft("F003");
   assert.equal(await p.inputValue("#description"), "Lumen supplies");
-  await click("#inbox-close");
+  // Force a reopen before the browser dispatches the previous dialog's close event.
+  await p.evaluate(() => {
+    const inbox = document.querySelector("#inbox");
+    const picker = document.querySelector("#picker");
+    window.previousClose = new Promise((resolve) =>
+      inbox.addEventListener("close", () => resolve(), { once: true }),
+    );
+    picker.addEventListener("change", () => inbox.close(), {
+      capture: true,
+      once: true,
+    });
+  });
   await p.setInputFiles("#picker", "examples/receipt.png");
+  await p.evaluate(() => window.previousClose);
+  assert.equal(await p.locator("#read-receipt").count(), 1);
   await click("#read-receipt");
   await p.waitForSelector("#original", { timeout: 40000 });
   await click("#inbox-back");
