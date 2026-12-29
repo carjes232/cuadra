@@ -6,6 +6,8 @@ import { keepCategory } from "./category-list.js";
 import { categoryOptions, newCategoryField } from "./html.js";
 import { cents, currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
+import { readImage } from "./reader.js";
+import { parseReceipt } from "./receipt.js";
 import { example } from "./inbox-example.js";
 import {
   findPosted,
@@ -29,14 +31,15 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
   const $ = (selector) => dialog.querySelector(selector);
   const all = (selector) => [...dialog.querySelectorAll(selector)];
   const personal = { queue: [], books };
+  const pendingPhotos = new Set();
   let batch = personal,
     disposeUpload,
     disposeRate,
     previewURL;
   function badge() {
-    const count = visible(personal.queue).filter(
-      (d) => !recorded(d, books),
-    ).length;
+    const count =
+      pendingPhotos.size +
+      visible(personal.queue).filter((d) => !recorded(d, books)).length;
     open.textContent = count ? "AI inbox (" + count + ")" : "AI inbox";
   }
   function cleanup() {
@@ -70,6 +73,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
 
   function list(message = "", posted = false) {
     const { queue, books: targets } = batch;
+    const photos = batch === personal ? [...pendingPhotos] : [];
     const waiting = [],
       copies = [];
     for (const draft of visible(queue))
@@ -112,6 +116,19 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           <strong>${escape(d.currency || "?")} ${decimal(d.amount)} ›</strong></button>`;
         })
         .join("")}
+      ${
+        photos.length
+          ? `<h3>Photos needing attention · ${photos.length}</h3>
+        ${photos
+          .map(
+            (job, i) => `<div class="photo-job">
+          <b>${escape(job.file.name)}</b><small>${escape(job.problem)}</small>
+          <button data-retry-photo="${i}">Retry photo</button>
+          <button data-remove-photo="${i}">Remove</button></div>`,
+          )
+          .join("")}`
+          : ""
+      }
       ${skipped.length ? `<button id="restore-drafts">Restore skipped (${skipped.length})</button>` : ""}
       ${
         sample
@@ -120,8 +137,8 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
        <div class="inbox-choices">
        <button id="start-import" class="primary">Add documents</button>
        <button id="practice">Try a sample</button></div>
-       <small>Choose a receipt photo or import an assistant’s response. The sample replays three fictional images offline.</small>
-       ${queue.length ? '<button id="empty-inbox">Clear all drafts</button>' : ""}`
+       <small>Choose up to 10 receipt photos or import an assistant’s response. The sample replays three fictional images offline.</small>
+       ${queue.length || photos.length ? '<button id="empty-inbox">Clear all drafts</button>' : ""}`
       }
     `,
       sample ? '<button id="end-practice">End practice</button>' : "",
@@ -152,7 +169,17 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       list();
     };
     $("#start-import").onclick = () => add();
-    if (queue.length)
+    all("[data-retry-photo]").forEach(
+      (el, i) => (el.onclick = () => add(photos[i].file, photos[i])),
+    );
+    all("[data-remove-photo]").forEach(
+      (el, i) =>
+        (el.onclick = () => {
+          pendingPhotos.delete(photos[i]);
+          list();
+        }),
+    );
+    if (queue.length || photos.length)
       $("#empty-inbox").onclick = () => {
         view(
           "Clear all drafts?",
@@ -162,26 +189,97 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         $("#keep").onclick = () => list();
         $("#clear-all").onclick = () => {
           personal.queue = [];
+          pendingPhotos.clear();
           list();
         };
       };
   }
 
-  function add(initial) {
-    view("Upload receipt", uploadPanel, uploadActions);
+  function checkCapacity(extra) {
+    if (personal.queue.length + pendingPhotos.size + extra > 100)
+      throw Error(
+        "Finish or clear earlier drafts first. Keep at most 100 drafts and pending photos.",
+      );
+  }
+
+  function startBatch(files, language, scope) {
+    checkCapacity(files.length);
+    const jobs = files.map((file) => ({
+      file,
+      scope,
+      problem: "Reading stopped before this photo finished.",
+    }));
+    for (const job of jobs) pendingPhotos.add(job);
+    view(
+      "Reading receipts",
+      `<p id="batch-status" role="status"></p>
+      <progress id="batch-progress" value="0" max="${jobs.length}" aria-label="Photos processed"></progress>
+      <small>Reading on this device. Stop anytime to review completed drafts and retry remaining photos. Nothing posts automatically.</small>`,
+      '<button id="stop-batch">Stop and review</button>',
+    );
+    let current;
+    let stopped = false;
+    disposeUpload = () => {
+      stopped = true;
+      current?.abort();
+    };
+    let count = 0;
+    function finish() {
+      list(count + " of " + jobs.length + " photos read. Nothing posted.");
+    }
+    $("#stop-batch").onclick = finish;
+    async function processPhotos() {
+      for (const [i, job] of jobs.entries()) {
+        $("#batch-status").textContent =
+          "Photo " + (i + 1) + " of " + jobs.length + " · " + job.file.name;
+        const controller = (current = new AbortController());
+        const { signal } = controller;
+        const timer = setTimeout(() => controller.abort(), 60000);
+        try {
+          const text = await readImage(job.file, signal, language);
+          signal.throwIfAborted();
+          if (!dialog.open) return;
+          const draft = parseReceipt(text, scope);
+          draft.file = job.file;
+          draft.via = "Receipt reader";
+          personal.queue.push(draft);
+          pendingPhotos.delete(job);
+          count++;
+        } catch (err) {
+          if (stopped || !dialog.open) return;
+          job.problem = signal.aborted
+            ? "Reading timed out. Try a smaller photo."
+            : err.message;
+        } finally {
+          clearTimeout(timer);
+        }
+        $("#batch-progress").value = i + 1;
+      }
+      finish();
+    }
+    void processPhotos();
+  }
+
+  function add(initial, retryJob) {
+    view(
+      retryJob ? "Retry photo" : "Upload receipt",
+      uploadPanel,
+      uploadActions,
+    );
     disposeUpload = startUpload({
       dialog,
       initial,
+      nickname: retryJob?.scope,
+      startBatch,
       back: () => list(),
       manual(file) {
         dialog.close();
         openManual(file);
       },
       deliver(rows, direct) {
-        if (personal.queue.length + rows.length > 100)
-          throw Error(
-            "Finish or clear earlier drafts first. Keep at most 100 drafts.",
-          );
+        const replaces = retryJob && rows[0]?.file;
+        checkCapacity(rows.length - (replaces ? 1 : 0));
+        if (replaces) pendingPhotos.delete(retryJob);
         personal.queue.push(...rows);
         if (direct) review(rows[0]);
         else

@@ -663,6 +663,7 @@ function addButtons() {
 }
 function photoControls() {
   if ($("#add")) $("#add").onclick = () => edit();
+  $("#picker").multiple = g !== sample;
   $("#photo").onclick = () => $("#picker").click();
 }
 function openReceipt(file) {
@@ -672,9 +673,9 @@ function openReceipt(file) {
   else inbox.upload(file);
 }
 $("#picker").onchange = (event) => {
-  const [file] = event.target.files;
+  const files = [...event.target.files];
   event.target.value = "";
-  openReceipt(file);
+  openReceipt(files.length > 1 ? files : files[0]);
 };
 function editBudget() {
   const key = budgetKey(month, personal.viewCurrency);

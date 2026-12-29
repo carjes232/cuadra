@@ -151,7 +151,20 @@ try {
   await click("#open-inbox");
   await click("#start-import");
   await transfer("drop", ["examples/receipt.png", "web/icon-192.png"]);
-  assert.match(await $("#import-error").innerText(), /one image/);
+  assert.equal(await $("#batch-files li").count(), 2);
+  assert.ok(await $("#read-currency").isHidden());
+  assert.equal(await $("#read-receipt").innerText(), "Read 2 receipts");
+  await fits();
+  await transfer("paste", Array(11).fill("web/icon-192.png"));
+  assert.match(await $("#import-error").innerText(), /up to 10/);
+  assert.ok(await $("#read-receipt").isDisabled());
+  await transfer("paste", ["examples/receipt.png", "examples/receipt.png"]);
+  await click("#read-receipt");
+  await click("#stop-batch");
+  assert.ok((await $(".photo-job").count()) >= 1);
+  await click("#empty-inbox");
+  await click("#clear-all");
+  await click("#start-import");
   await transfer("paste", "examples/receipt.png");
   await $("#manual").waitFor();
   const began = page.waitForEvent("worker");
@@ -227,6 +240,51 @@ try {
   assert.ok(await $("#post").isEnabled());
   await click("#inbox-close");
   assert.equal(await saved(), posted);
+  // Exercise a batch in a fresh journal while offline. A broken file in
+  // the middle must not hide either receipt or bypass duplicate checks.
+  await page.evaluate((key) => localStorage.removeItem(key), storageKey);
+  await page.reload();
+  await click("#storage");
+  await click("#confirm");
+  const beforeBatch = await saved();
+  const chosen = [
+    "examples/receipt.png",
+    "web/icon-192.png",
+    "examples/receipt.png",
+  ];
+  await $("#picker").setInputFiles(chosen);
+  await $("#batch-title").waitFor();
+  const workerCount = workers;
+  assert.equal(await $("#batch-files li").count(), 3);
+  await click("#account-options summary");
+  await $("#scope").fill("Shared");
+  assert.equal(workers, workerCount);
+  await click("#read-receipt");
+  await $(".photo-job").waitFor({ timeout: 60000 });
+  assert.equal(await $(".draft").count(), 2);
+  assert.match(await $("#inbox").innerText(), /2 of 3 photos read/);
+  assert.match(await $("#inbox").innerText(), /Possible overlap/);
+  assert.equal(await saved(), beforeBatch);
+  await fits();
+  await click("[data-retry-photo]");
+  await $("#manual").waitFor();
+  assert.equal(await $("#scope").inputValue(), "Shared");
+  await $("#scan-file").setInputFiles("examples/receipt.png");
+  await click("#read-receipt");
+  await $("#description").waitFor({ timeout: 30000 });
+  await click("#inbox-back");
+  assert.equal(await $(".photo-job").count(), 0);
+  assert.equal(await $(".draft").count(), 3);
+  await $(".draft").first().click();
+  await click("#checked-photo");
+  assert.ok(await $("#post").isDisabled());
+  await $("#choice").selectOption("separate");
+  await click("#post");
+  assert.match(await $("#inbox").innerText(), /Already recorded · 2/);
+  assert.equal(await $("#open-inbox").textContent(), "AI inbox");
+  assert.equal(JSON.parse(await saved()).books[0].entries.length, 1);
+  assert.doesNotMatch(await saved(), /receipt\.png|icon-192|blob:|image\/png/);
+  await click("#inbox-close");
   // A new journal can assign the same sample photo item by item in a group.
   await page.evaluate((key) => localStorage.removeItem(key), storageKey);
   await page.reload();

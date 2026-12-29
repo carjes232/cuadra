@@ -159,6 +159,7 @@ try {
     buffer: Buffer.from(JSON.stringify(example)),
   });
   await click("#import");
+  await $(".draft").first().waitFor();
   assert.match(await content("#inbox"), /Already recorded · 2/);
   assert.equal(await content("#open-inbox"), "AI inbox (3)");
   await draft("C41");

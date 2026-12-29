@@ -1,6 +1,6 @@
 # AI inbox
 
-The inbox turns one receipt or a set of card rows into drafts. Only a person can post a draft. You can try the whole review without an account or network connection once the app is ready offline.
+The inbox turns receipt photos or a set of card rows into drafts. Only a person can post a draft. You can try the whole review without an account or network connection once the app is ready offline.
 
 ## A $54 dinner in two minutes
 
@@ -13,7 +13,15 @@ The inbox turns one receipt or a set of card rows into drafts. Only a person can
 
 ## Upload a fictional receipt
 
-From a personal journal or group choose **Upload receipt**. To drag or paste an image, open **AI inbox → Add documents**. Either path accepts a single PNG, JPEG or WebP up to 8 MB and 16 megapixels. Create a group first to share a purchase. Use the same account nickname for overlapping documents and avoid card numbers.
+From a personal journal or group choose **Upload receipt**. To drag or paste an image, open **AI inbox → Add documents**. Either path accepts up to 10 PNG, JPEG or WebP photos at once, each up to 8 MB and 16 megapixels. Create a group first to share a purchase. Use the same account nickname for overlapping documents and avoid card numbers.
+
+### Read several receipts
+
+Choose one photo per receipt, check the file names and choose the language and optional account nickname for this set. Select **Read** to start the local reader. Cuadra reads one photo at a time. Each printed currency is checked separately. Choose missing currencies in review. For whole pesos without a clear currency, retry the individual photo with COP selected.
+
+**Stop and review** keeps completed drafts and lists remaining photos under **Photos needing attention**. An unreadable photo does not interrupt the others. Choose **Retry photo** to change its settings or **Remove** to discard it. Review each draft and any overlaps before posting. Clearing drafts or reloading removes pending photos. The inbox limit of 100 includes these photos and skipped drafts.
+
+### Read one receipt
 
 1. Select the [included receipt](examples/receipt.png) and check the preview. Choosing or sharing an image never starts recognition on its own.
 2. Select **English** and choose **Read receipt** to run the local text reader. It uses WebAssembly in a temporary worker in this browser. The reader runs offline after setup. Use **Stop** to cancel a scan. Use **Enter manually** if you prefer to type a single transaction with the image alongside.

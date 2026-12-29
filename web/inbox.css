@@ -338,3 +338,27 @@
   padding: 10px;
   margin-bottom: 6px;
 }
+
+#batch-files,
+.photo-job,
+#batch-status {
+  overflow-wrap: anywhere;
+}
+#batch-files {
+  padding-left: 1.6rem;
+  line-height: 1.6;
+}
+#batch-progress {
+  width: 100%;
+  accent-color: #146646;
+}
+.photo-job {
+  padding: 12px;
+  background: #fff6df;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.photo-job small {
+  display: block;
+  margin: 6px 0 12px;
+}

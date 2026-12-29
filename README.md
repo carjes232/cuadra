@@ -205,7 +205,7 @@ Wait for **Ready offline** at the bottom of the page. Open the same address in t
 
 ## Enter from a screenshot
 
-Choose **Upload receipt** and select one fictional PNG, JPEG or WebP image up to 8 MB and 16 megapixels. For a screenshot or handwritten bill choose **Enter manually**. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. Sharing opens the preview and waits for your choice. Cuadra has no bank connection or wallet notification access.
+Choose **Upload receipt** and select [up to 10 fictional receipt photos](INBOX.md#read-several-receipts) in PNG, JPEG or WebP format, each up to 8 MB and 16 megapixels. Review and confirm each purchase separately. For a screenshot or handwritten bill choose **Enter manually**. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. Sharing opens the preview and waits for your choice. Cuadra has no bank connection or wallet notification access.
 
 ## Replay the example
 

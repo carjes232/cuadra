@@ -16,15 +16,20 @@ export const uploadPanel = `
     <label>Currency if missing<select id="read-currency"><option value="">Ask during review</option>${currencyOptions()}</select></label>
   </div>
   <small id="reader-help"></small>
-  <input id="scan-file" type="file" hidden accept="image/png,image/jpeg,image/webp">
+  <input id="scan-file" type="file" multiple hidden accept="image/png,image/jpeg,image/webp">
   <div id="drop-zone">
     <div id="photo-preview" hidden><img alt="Selected receipt"></div>
     <button id="choose-photo">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5" stroke-linejoin="round" stroke-linecap="round"/></svg>
-      <span>Choose a photo</span>
+      <span>Choose photos</span>
     </button>
-    <small>Drop or paste one PNG, JPEG or WebP<br>Up to 8 MB and 16 megapixels</small>
+    <small>Drop or paste up to 10 photos · PNG, JPEG or WebP<br>8 MB and 16 megapixels each</small>
   </div>
+  <section id="batch-preview" hidden>
+    <strong id="batch-title"></strong>
+    <small>One receipt per photo. The language and account apply to all. Check missing currencies individually during review.</small>
+    <ol id="batch-files"></ol>
+  </section>
   <div id="scan-controls" hidden>
     <button id="scan">Read with browser AI</button>
     <small id="availability" role="status">Checking for an installed image model…</small>
@@ -56,7 +61,15 @@ export const uploadActions = `<button id="inbox-back">Back</button>
 
 // Own a preview URL and one read at a time. Replacing an image invalidates
 // the previous decode, and leaving this view cancels the worker or model.
-export function startUpload({ dialog, initial, back, manual, deliver }) {
+export function startUpload({
+  dialog,
+  initial,
+  back,
+  manual,
+  deliver,
+  startBatch,
+  nickname,
+}) {
   const $ = (s) => dialog.querySelector(s);
   const lifetime = new AbortController();
   const drop = $("#drop-zone"),
@@ -80,6 +93,7 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     transcript.value = "";
     printed = null;
   }
+  let filesToRead = [];
   let image,
     url,
     active,
@@ -87,15 +101,27 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   function clear() {
     selection++;
     clearText();
+    filesToRead = [];
+    $("#batch-preview").hidden = true;
+    $("#batch-files").replaceChildren();
     image = null;
     preview.hidden = true;
     $("#photo-preview img").removeAttribute("src");
     if (url) URL.revokeObjectURL(url);
     url = null;
-    $("#choose-photo span").textContent = "Choose a photo";
+    $("#choose-photo span").textContent = "Choose photos";
   }
   function controls() {
-    scan.disabled = ocr.disabled = !image || !!active;
+    const many = filesToRead.length > 0;
+    scan.disabled = !image || !!active;
+    $("#scan-controls").hidden = many || !modelReady;
+    $("#assistant-import").hidden = many;
+    ocr.disabled = (!image && !many) || !!active;
+    ocr.textContent = many
+      ? "Read " + filesToRead.length + " receipts"
+      : "Read receipt";
+    currency.closest("label").hidden = many;
+    $("#reader-help").hidden = many;
     enter.hidden = !image;
     retry.disabled =
       transcript.disabled =
@@ -117,11 +143,31 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   }
   async function choose(files) {
     if (active || !files.length) return;
-    if (image) currency.value = "";
+    if (image || files.length > 1) currency.value = "";
     clear();
     controls();
     error.textContent = status.textContent = "";
-    if (files.length !== 1) return showError("Choose one image at a time.");
+    if (nickname && files.length > 1)
+      return showError("Retry one photo at a time.");
+    if (files.length > 10)
+      return showError("Choose up to 10 photos at a time.");
+    if (files.length > 1) {
+      if (!readerReady)
+        return showError(
+          "Multiple photos require the local receipt reader. Choose one for manual entry.",
+        );
+      filesToRead = files;
+      $("#choose-photo span").textContent = "Replace photos";
+      $("#batch-preview").hidden = false;
+      $("#batch-title").textContent = files.length + " photos selected";
+      for (const file of files) {
+        const row = document.createElement("li");
+        row.textContent = file.name;
+        $("#batch-files").append(row);
+      }
+      controls();
+      return;
+    }
     const file = files[0],
       token = selection;
     try {
@@ -173,12 +219,14 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     ? "A $ sign can mean several currencies. For whole pesos like $12.500, choose COP before reading."
     : "The local receipt reader is unavailable. Choose a photo for manual entry. For a source checkout, install dependencies and restart.";
   const availability = $("#availability");
+  let modelReady = false;
   canRead().then((ready) => {
     if (!availability.isConnected) return;
     availability.textContent = ready
       ? "Optional for receipts or card activity. Only the image and instructions go to the installed browser model."
       : "No installed browser model.";
-    $("#scan-controls").hidden = !ready;
+    modelReady = ready;
+    controls();
   });
   $("#inbox-back").onclick = () => {
     if (active) {
@@ -296,9 +344,26 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   }
   submit.onclick = () => read("import");
   scan.onclick = () => read("model");
-  ocr.onclick = () => read("receipt");
+  ocr.onclick = () => {
+    if (!filesToRead.length) return read("receipt");
+    try {
+      startBatch(
+        filesToRead,
+        language.value,
+        $("#scope").value.trim() || "Card 1",
+      );
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+  if (nickname && nickname !== "Card 1") $("#scope").value = nickname;
+  if (nickname) {
+    chooser.multiple = false;
+    $("#drop-zone small").textContent =
+      "Choose a single replacement photo to retry this receipt.";
+  }
   controls();
-  if (initial) choose([initial]);
+  if (initial) choose(Array.isArray(initial) ? initial : [initial]);
   return () => {
     lifetime.abort();
     active?.abort();
