@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="stylesheet" href="/login.css" /><title>
+    Cuadra · Reset password
+  </title>
+  <header><strong>◩ Cuadra</strong><a href="/">Back to sign in</a></header>
+  <main>
+    <section>
+      <h1>Reset password</h1>
+      <p>
+        Use the one-time code you saved under Account. Resetting signs you out
+        everywhere. Generate a fresh code after signing in again.
+      </p>
+      <p>
+        No code? There is no email reset. If you already linked Google, try
+        signing in with it.
+      </p>
+    </section>
+    <section class="card">
+      <form method="post">
+        <label
+          >Username<input
+            name="name"
+            required
+            autocomplete="username"
+            maxlength="32"
+            autocapitalize="none"
+        /></label>
+        <label
+          >Recovery code<input
+            type="password"
+            name="code"
+            required
+            autocomplete="off"
+            maxlength="128"
+        /></label>
+        <label
+          >New password · 15–128 characters<input
+            type="password"
+            name="next"
+            required
+            minlength="15"
+            maxlength="128"
+            autocomplete="new-password"
+        /></label>
+        <button>Reset password</button>
+      </form>
+      <p role="alert"></p>
+      <a href="/">Sign in</a>
+    </section>
+  </main>
+  <script type="module" src="/recover.js"></script>
+</html>

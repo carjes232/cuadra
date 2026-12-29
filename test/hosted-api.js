@@ -283,3 +283,55 @@ test("Upgrading the original sessions table keeps a password session and journal
   });
   await restricted.api("journal", 401, null, owner);
 });
+
+test("Recovery codes rotate, reset once and revoke only the owner's sessions", async (t) => {
+  const { api, base } = await start(t);
+  const credentials = { name: "sample1", password: password() };
+  const user = await api("signup", 200, credentials);
+  const second = await api("login", 200, credentials);
+  const other = await api("signup", 200, {
+    name: "sample2",
+    password: password(),
+  });
+  assert.equal(second.sessions, 2);
+  await api("revoke", 403, {}, { ...user, guard: other.guard });
+  await api("revoke", 200, {}, user);
+  await api("journal", 401, null, second);
+  await api("recovery-code", 403, { password: password() }, user);
+  const create = async () =>
+    (await api("recovery-code", 200, credentials, user)).code;
+  const next = password(),
+    old = await create(),
+    code = await create();
+  const reset = { name: credentials.name, code, next };
+  await api("recover", 403, { ...reset, code: old });
+  await api("recover", 403, { ...reset, name: "sample2" });
+  await api("recover", 400, { ...reset, next: "short" });
+  await api("recover", 403, reset, {}, "https://other.example");
+  const results = await Promise.all(
+    [1, 2].map(() =>
+      fetch(base + "/api/recover", {
+        method: "POST",
+        headers: { origin, "Content-Type": "application/json" },
+        body: JSON.stringify(reset),
+      }),
+    ),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 403]);
+  await api("recover", 403, reset);
+  await api("journal", 401, null, user);
+  await api("journal", 200, null, other);
+  await api("login", 401, credentials);
+  const fresh = await api("login", 200, { name: reset.name, password: next });
+  assert.equal(fresh.journal, user.journal);
+  const rotated = await api("recovery-code", 200, { password: next }, fresh);
+  await api("password", 200, { password: next, next: password() }, fresh);
+  await api("recover", 403, { ...reset, code: rotated.code });
+  const only = await start(t, ":memory:", true, {
+    ...googleConfig,
+    passwords: false,
+  });
+  await only.api("recover", 404, reset);
+  await only.api("recovery-code", 404, {});
+  assert.equal((await fetch(only.base + "/recover")).status, 404);
+});

@@ -101,6 +101,16 @@ export async function openAccount() {
   panel.innerHTML = `<h2>Account</h2><p></p>
  <p>Free preview · Refresh to see edits from another device. Your journal is stored on the server. The operator can read it. Avoid sensitive data.</p>
  <button id="download">Export journal</button>
+ <details id="import-settings"><summary>Restore journal</summary>
+ <p>Export first to keep a copy. Restoring replaces all your groups and personal entries. Only open a Cuadra JSON export you trust.</p>
+ <label>Journal file<input type="file" accept=".json,application/json" id="import-file"></label>
+ <p id="preview-import" aria-live="polite"></p><button id="replace-journal" disabled>Replace journal</button></details>
+ <details><summary>Signed-in sessions</summary><p id="sessions"></p><button id="revoke">Sign out other sessions</button></details>
+ <details id="recovery-settings"><summary>Recovery code</summary>
+ <p>Save this one-use code with your username in a password manager. Creating a code or changing your password invalidates the previous code. Anyone with your username and code can reset your password.</p>
+ <label>Confirm current password<input id="recovery-pass" type="password" autocomplete="current-password" maxlength="128"></label>
+ <button id="generate">Create new code</button>
+ <div id="generated" hidden><label>Save before closing<input id="recovery-value" readonly autocomplete="off"></label></div></details>
  <details id="change-settings"><summary>Change password</summary>
  <label>Current password<input id="current" type="password" autocomplete="current-password" maxlength="128"></label>
  <label>New password · 15–128 characters<input id="next" type="password" autocomplete="new-password" maxlength="128"></label>
@@ -109,11 +119,118 @@ export async function openAccount() {
  <p>This permanently removes your account and journal from the live database and signs out all devices.</p>
  <label>Confirm password<input id="delete-pass" type="password" autocomplete="current-password" maxlength="128"></label>
  <button id="erase">Permanently delete account</button></details>
+ <p><a href="/privacy" target="_blank" rel="noopener">Privacy and use</a></p>
  <p role="alert"></p><button id="dismiss">Close</button>`;
   document.body.append(panel);
   panel.querySelector("p").textContent = "Signed in as " + name;
   $("#dismiss").onclick = () => panel.close();
+  const status = panel.querySelector("[role=alert]");
+  const file = $("#import-file"),
+    replace = $("#replace-journal"),
+    preview = $("#preview-import");
+  let candidate;
+  function clearImport() {
+    candidate = null;
+    replace.disabled = true;
+    preview.textContent = "";
+  }
+  file.onchange = async () => {
+    clearImport();
+    const source = file.files[0];
+    if (!source) return;
+    try {
+      if (source.size > 1048576) throw Error();
+      const text = await source.text();
+      if (source !== file.files[0]) return;
+      const imported = restore(text);
+      const journal = JSON.stringify({
+        version: journalVersion,
+        books: imported,
+      });
+      if (new Blob([JSON.stringify({ revision, journal })]).size > 1048576)
+        throw Error();
+      candidate = journal;
+      preview.textContent =
+        "Groups · " +
+        (imported.length - 1) +
+        " · Entries · " +
+        imported.reduce((n, b) => n + b.entries.length, 0);
+      replace.disabled = false;
+    } catch {
+      if (source === file.files[0])
+        preview.textContent =
+          "Choose a valid Cuadra export that fits the 1 MiB save limit.";
+    }
+  };
+  replace.onclick = async () => {
+    if (!candidate) return;
+    if (state.dirty || blocked) {
+      preview.textContent =
+        "Resolve unsaved changes and reload before restoring.";
+      return;
+    }
+    if (!confirm("Replace your entire saved journal? This cannot be undone."))
+      return;
+    replace.disabled = file.disabled = $("#dismiss").disabled = true;
+    panel.oncancel = (e) => e.preventDefault();
+    try {
+      const r = await post("journal", { revision, journal: candidate });
+      if (r.ok) {
+        location.reload();
+        return;
+      }
+      preview.textContent =
+        "Restore refused. Export any changes and reload to check your latest journal.";
+    } catch {
+      preview.textContent =
+        "Connection lost. Reload to check which journal was saved.";
+    } finally {
+      file.disabled = $("#dismiss").disabled = false;
+      panel.oncancel = null;
+    }
+  };
+  $("#sessions").textContent =
+    "Active sessions at page load · " + data.sessions;
+  $("#revoke").onclick = async () => {
+    try {
+      if ((await post("revoke", {})).ok) {
+        $("#sessions").textContent =
+          "Other sessions signed out. Already open pages may still show old data.";
+        return;
+      }
+    } catch {}
+    status.textContent =
+      "Could not sign out other sessions. Reload and try again.";
+  };
+  const generated = $("#generated"),
+    code = $("#recovery-value"),
+    generate = $("#generate");
+  generate.onclick = async () => {
+    generate.disabled = true;
+    generated.hidden = true;
+    code.value = "";
+    status.textContent = "";
+    const input = $("#recovery-pass");
+    try {
+      const response = post("recovery-code", { password: input.value });
+      input.value = "";
+      const r = await response;
+      if (!r.ok) throw Error();
+      const result = await r.json();
+      if (!panel.open) return;
+      code.value = result.code;
+      generated.hidden = false;
+      code.select();
+    } catch {
+      status.textContent =
+        "Code unavailable. Check your password and session, then create a fresh code.";
+    } finally {
+      generate.disabled = false;
+    }
+  };
   panel.onclose = () => {
+    clearImport();
+    generated.hidden = true;
     panel.querySelectorAll("input").forEach((i) => (i.value = ""));
     panel.querySelectorAll("details").forEach((d) => (d.open = false));
     panel.querySelector("[role=alert]").textContent = "";
@@ -232,6 +349,7 @@ export async function openAccount() {
     }
   };
   if (!data.password) {
+    $("#recovery-settings").remove();
     $("#change-settings").remove();
     $("#delete-settings").remove();
   }

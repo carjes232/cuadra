@@ -205,6 +205,11 @@ export function hosted({
       }
       if (!["GET", "HEAD"].includes(req.method))
         return res.writeHead(405).end();
+      if (auth && path === "/privacy") return send(html, read("privacy.html"));
+      if (auth && passwords && path === "/recover")
+        return send(html, read("recover.html"));
+      if (auth && passwords && path === "/recover.js")
+        return send(js, read("recover.js"));
       if (path === "/demo/") return send(html, landing);
       if (path === "/demo/sw.js") return send(js, worker);
       if (google && path === "/identity.js") return send(js, googleScript);

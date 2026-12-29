@@ -55,11 +55,50 @@ try {
   await one.click("#confirm");
   assert.equal((await saved).status(), 200);
   assert.equal(await one.evaluate(() => localStorage.length), 0);
+  await one.click("#storage");
+  const download = one.waitForEvent("download");
+  await one.click("#download");
+  const path = await (await download).path();
+  await one.click("#recovery-settings summary");
+  await one.fill("#recovery-pass", pass);
+  await one.click("#generate");
+  await one.waitForSelector("#recovery-value");
+  const code = await one.inputValue("#recovery-value");
+  assert.equal(code.length, 64);
+  await one.click("#dismiss");
+  await one.click("#storage");
+  assert.equal(await one.inputValue("#recovery-value"), "");
+  await one.click("#import-settings summary");
+  await one.setInputFiles("#import-file", {
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await one.waitForSelector("#preview-import:has-text('valid Cuadra')");
+  assert.ok(await one.isDisabled("#replace-journal"));
+  await one.setInputFiles("#import-file", path);
+  await one.waitForSelector("#preview-import:has-text('Entries · 1')");
+  one.once("dialog", (d) => d.dismiss());
+  await one.click("#replace-journal");
+  assert.ok(await one.isVisible("#replace-journal"));
+  one.once("dialog", (d) => d.accept());
+  await Promise.all([one.waitForEvent("load"), one.click("#replace-journal")]);
+  await one.waitForSelector("#add");
+  assert.equal(await one.innerText("#spent"), "$45.00");
   const two = await create();
   await login(two, false);
   assert.equal(await two.innerText("#spent"), "$45.00");
   await two.click("#logout");
   await two.waitForURL(origin + "/");
+  await two.click('a[href="/recover"]');
+  await two.fill("[name=name]", user);
+  await two.fill("[name=code]", code);
+  await two.fill("[name=next]", pass);
+  await two.click("form button");
+  await two.waitForSelector("[role=alert]:has-text('Password reset')");
+  await one.reload();
+  await one.waitForURL(origin + "/");
+  await login(one, false);
   await two.goto(origin + "/app");
   assert.equal(two.url(), origin + "/");
   await one.click("#storage");
