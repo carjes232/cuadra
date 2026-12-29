@@ -84,6 +84,7 @@ try {
   await draft("C41");
   assert.ok(await $("#post").isDisabled());
   await click("[data-switch]");
+  await $("#original").evaluate((img) => img.decode());
   assert.ok(await $("#original").evaluate((img) => img.naturalWidth > 0));
   await split();
   await draft("H23");
