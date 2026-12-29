@@ -15,7 +15,7 @@ function label(value, max = 40) {
       value.length <= max &&
       !/[\p{Cc}\p{Cf}]/u.test(value),
   );
-  return value.trim().normalize("NFC");
+  return value.trim().replace(/\s+/gu, " ").normalize("NFC");
 }
 export function sharedGroups(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS spaces(
@@ -40,6 +40,10 @@ export function sharedGroups(db) {
  CREATE TABLE IF NOT EXISTS group_payments(
  id TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
  sender INTEGER NOT NULL, recipient INTEGER NOT NULL, amount INTEGER NOT NULL, day TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS confirmations(
+ payment TEXT PRIMARY KEY REFERENCES group_payments(id) ON DELETE CASCADE, at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS group_reads(
+ seat INTEGER PRIMARY KEY REFERENCES seats(id) ON DELETE CASCADE, seen INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS payments_space ON group_payments(space);
  CREATE TABLE IF NOT EXISTS group_events(
  seq INTEGER PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
@@ -53,6 +57,10 @@ export function sharedGroups(db) {
       "SELECT id,alias,account FROM seats WHERE space=? ORDER BY id",
       space,
     );
+  const salt = id();
+  const token = (...values) => digest(salt + JSON.stringify(values));
+  const paymentToken = (r) =>
+    token(r.space, r.id, r.sender, r.recipient, r.amount, r.day);
   function record(space, actor, event, amount = null, target = null) {
     run(
       "INSERT INTO group_events(space,actor,event,amount,target,at) VALUES(?,?,?,?,?,?)",
@@ -63,6 +71,14 @@ export function sharedGroups(db) {
       target,
       Date.now(),
     );
+    // Reserve space for financial and membership events even during repeated toggles.
+    if (["joined a receipt item", "withdrew an item claim"].includes(event))
+      run(
+        `DELETE FROM group_events WHERE space=? AND event IN ('joined a receipt item','withdrew an item claim')
+          AND seq <= (SELECT seq FROM group_events WHERE space=? AND event IN ('joined a receipt item','withdrew an item claim') ORDER BY seq DESC LIMIT 1 OFFSET 25)`,
+        space,
+        space,
+      );
     run(
       "DELETE FROM group_events WHERE space=? AND seq <= (SELECT seq FROM group_events WHERE space=? ORDER BY seq DESC LIMIT 1 OFFSET 100)",
       space,
@@ -73,7 +89,10 @@ export function sharedGroups(db) {
     const seats = members(space);
     check(
       seats.length < 50 &&
-        !seats.some((m) => m.alias.toLowerCase() === name.toLowerCase()),
+        !seats.some(
+          (m) =>
+            m.alias.replace(/\s+/gu, " ").toLowerCase() === name.toLowerCase(),
+        ),
       409,
     );
   }
@@ -83,7 +102,10 @@ export function sharedGroups(db) {
     if (action === "list")
       return {
         groups: query(
-          "SELECT s.id,title,currency FROM spaces s JOIN seats m ON s.id=m.space WHERE m.account=? ORDER BY s.rowid DESC",
+          `SELECT s.id,title,currency,
+          (SELECT count(*) FROM group_events e WHERE e.space=s.id AND e.actor<>m.id AND e.seq>coalesce(r.seen,0)) unread,
+          (SELECT count(*) FROM invitations i WHERE i.space=s.id AND s.owner=m.account AND i.applicant IS NOT NULL) requests
+          FROM spaces s JOIN seats m ON s.id=m.space LEFT JOIN group_reads r ON r.seat=m.id WHERE m.account=? ORDER BY s.rowid DESC`,
           user,
         ),
         waiting: query(
@@ -165,24 +187,45 @@ export function sharedGroups(db) {
     };
     const log = (event, amount, target) =>
       record(space, me.id, event, amount, target);
+    if (action === "read") {
+      const marker = query(
+        "SELECT seq FROM group_events WHERE space=?",
+        space,
+      ).find((e) => token(space, e.seq) === b.cursor);
+      check(marker, 409);
+      run(
+        "INSERT INTO group_reads VALUES(?,?) ON CONFLICT(seat) DO UPDATE SET seen=max(seen,excluded.seen)",
+        me.id,
+        marker.seq,
+      );
+      return {};
+    }
     if (action === "view") {
+      const seen =
+        query("SELECT seen FROM group_reads WHERE seat=?", me.id)[0]?.seen ?? 0;
       const activity = query(
-        "SELECT actor,event,amount,target,at FROM group_events WHERE space=? ORDER BY seq DESC",
+        "SELECT seq,actor,event,amount,target,at FROM group_events WHERE space=? ORDER BY seq DESC",
         space,
       ).map((e) => ({
-        ...e,
+        event: e.event,
+        at: e.at,
+        amount: e.amount,
+        cursor: token(space, e.seq),
+        unread: e.actor !== me.id && e.seq > seen,
         actor: index(e.actor),
         target: e.target === null ? null : index(e.target),
       }));
       const repayments = query(
-        "SELECT * FROM group_payments WHERE space=? ORDER BY rowid DESC",
+        "SELECT p.*,c.at FROM group_payments p LEFT JOIN confirmations c ON p.id=c.payment WHERE p.space=? ORDER BY p.rowid DESC",
         space,
       ).map((r) => ({
         id: r.id,
+        revision: paymentToken(r),
         from: index(r.sender),
         to: index(r.recipient),
         amount: r.amount,
         date: r.day,
+        confirmed: r.at,
         mine: r.sender === me.id,
       }));
       const purchases = query(
@@ -220,9 +263,16 @@ export function sharedGroups(db) {
         payer: index(e.payer),
         author: index(e.author),
         participants: JSON.parse(e.participants).map(index),
+        receiptRevision: e.lines
+          ? token(space, e.id, e.author, e.lines)
+          : undefined,
         items: e.lines
-          ? JSON.parse(e.lines).map((i) => ({
-              ...i,
+          ? JSON.parse(e.lines).map((i, line) => ({
+              revision: token(space, e.id, e.author, line, i),
+              label: i.label,
+              amount: i.amount,
+              open: !!i.open && active(e.author),
+              claimed: i.claims?.includes(me.id) ?? false,
               participants: i.participants.map(index),
             }))
           : undefined,
@@ -255,11 +305,119 @@ export function sharedGroups(db) {
         }),
       };
     }
+    if (["claim", "release", "closeClaims"].includes(action)) {
+      check(typeof b.id === "string");
+      const [expense] = query(
+        "SELECT e.author,e.payer,e.amount,i.lines FROM expenses e JOIN expense_items i ON i.expense=e.id WHERE e.space=? AND e.id=?",
+        space,
+        b.id,
+      );
+      check(expense, 404);
+
+      const lines = JSON.parse(expense.lines);
+      check(active(expense.author) && lines.some((i) => i.open), 409);
+      if (action === "closeClaims") {
+        check(expense.author === me.id, 403);
+        check(
+          token(space, b.id, expense.author, expense.lines) === b.revision,
+          409,
+        );
+        for (const line of lines) {
+          delete line.open;
+          delete line.claims;
+        }
+        log("closed receipt claims", expense.amount);
+      } else {
+        check(Number.isInteger(b.line));
+        const line = lines[b.line];
+        check(
+          token(space, b.id, expense.author, b.line, line) === b.revision,
+          409,
+        );
+        check(
+          line?.open && line.amount > 0 && line.participants.every(active),
+          409,
+        );
+        if (action === "claim") {
+          check(!line.participants.includes(me.id), 409);
+          line.participants.push(me.id);
+          line.claims.push(me.id);
+        } else {
+          check(line.claims.includes(me.id), 403);
+          line.participants = line.participants.filter((k) => k !== me.id);
+          line.claims = line.claims.filter((k) => k !== me.id);
+        }
+        log(
+          action === "claim"
+            ? "joined a receipt item"
+            : "withdrew an item claim",
+          line.amount,
+        );
+      }
+      const ids = [...new Set(lines.flatMap((i) => i.participants))];
+      const shares = allocation(seats.length, {
+        payer: index(expense.payer),
+        amount: expense.amount,
+        participants: ids.map(index),
+        items: lines.map((i) => ({
+          ...i,
+          participants: i.participants.map(index),
+        })),
+      });
+      check(
+        shares.every((v) => v >= 0),
+        422,
+      );
+      run(
+        "UPDATE expense_items SET lines=? WHERE expense=?",
+        JSON.stringify(lines),
+        b.id,
+      );
+      run(
+        "UPDATE expenses SET participants=? WHERE id=?",
+        JSON.stringify(ids),
+        b.id,
+      );
+      return {};
+    }
+    if (action === "confirm" || action === "reject") {
+      check(typeof b.id === "string");
+      const [payment] = query(
+        "SELECT * FROM group_payments WHERE space=? AND id=? AND recipient=?",
+        space,
+        b.id,
+        me.id,
+      );
+      check(payment, 404);
+      check(paymentToken(payment) === b.revision, 409);
+      if (action === "reject") {
+        check(
+          run(
+            "DELETE FROM group_payments WHERE id=? AND NOT EXISTS(SELECT 1 FROM confirmations WHERE payment=?)",
+            b.id,
+            b.id,
+          ).changes,
+          409,
+        );
+        log("rejected a repayment from", payment.amount, payment.sender);
+        return {};
+      }
+      check(
+        run("INSERT OR IGNORE INTO confirmations VALUES(?,?)", b.id, Date.now())
+          .changes,
+        409,
+      );
+      log("confirmed receipt from", payment.amount, payment.sender);
+      return {};
+    }
     if (action === "repay") {
       check(
         typeof b.id === "string" &&
           /^[a-f0-9-]{36}$/.test(b.id) &&
           validDate(b.date) &&
+          // The furthest local calendar ahead of UTC is UTC+14.
+          b.date <=
+            new Date(Date.now() + 14 * 3600000).toISOString().slice(0, 10) &&
           active(b.to) &&
           b.to !== me.id,
       );
@@ -293,7 +451,7 @@ export function sharedGroups(db) {
     if (action === "reverse") {
       check(typeof b.id === "string");
       const [payment] = query(
-        "DELETE FROM group_payments WHERE space=? AND id=? AND sender=? RETURNING amount,recipient",
+        "DELETE FROM group_payments WHERE space=? AND id=? AND sender=? AND NOT EXISTS(SELECT 1 FROM confirmations c WHERE c.payment=group_payments.id) RETURNING amount,recipient",
         space,
         b.id,
         me.id,
@@ -327,6 +485,7 @@ export function sharedGroups(db) {
           return {
             label: label(i.label, 120),
             amount: i.amount,
+            ...(b.allowClaims === true ? { open: true, claims: [] } : {}),
             participants: i.participants,
           };
         });

@@ -2,7 +2,7 @@
 
 **Split a group bill and see your share in your personal budget.** Run the offline demo without signing in, or host Cuadra with separate accounts and a SQLite database. No API key is required.
 
-**Want everyone to add expenses?** Sign in and open **Shared groups → Create shared group**. [Invite someone and split a purchase](docs/shared-groups.md). Members can scan receipts locally, split individual items, record repayments and review recent activity. Spending updates automatically against an optional group budget. Private groups stay in your own journal.
+**Want everyone to add expenses?** Sign in and open **Shared groups → Create shared group**. [Invite someone and split a purchase](docs/shared-groups.md). Members can scan receipts locally, claim individual items, confirm repayments and see unread group activity. Spending updates automatically against an optional group budget. Private groups stay in your own journal.
 
 **Want to use multiple devices?** [Set up accounts and your own server](HOSTING.md) from the source checkout. Run `npm ci` and `npm run host` with Node.js 22.13 or later on the Node 22 line. Open [Cuadra](http://127.0.0.1:4174) or [try the demo](http://127.0.0.1:4174/demo/).
 

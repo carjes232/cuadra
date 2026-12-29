@@ -456,11 +456,47 @@ test("Shared groups isolate private data, require consent and preserve historica
     { ...base, items: [{ ...items[0], amount: "11.01" }, discount] },
     400,
   );
-  await call(b, "add", { ...base, items });
+  await call(b, "add", { ...base, items, allowClaims: true });
+  const mutation = async (who, action, status = 200) =>
+    call(
+      who,
+      action,
+      {
+        space,
+        id: base.id,
+        line: 0,
+        revision:
+          action === "closeClaims"
+            ? (await view(who)).entries.at(-1).receiptRevision
+            : (await view(who)).entries.at(-1).items[0].revision,
+      },
+      status,
+    );
+  await mutation(a, "release", 403);
+  await mutation(a, "closeClaims", 403);
+  const firstLine = (await view(b)).entries[0].items[0].revision;
+  await call(a, "budget", { space, amount: "80" });
+  await call(b, "claim", { space, id: base.id, line: 0, revision: firstLine });
+  await call(
+    b,
+    "claim",
+    { space, id: base.id, line: 0, revision: firstLine },
+    409,
+  );
+  assert.equal((await view(b)).rows[1].share, 500);
+  await mutation(b, "claim", 409);
+  await mutation(b, "release");
+  await mutation(b, "closeClaims");
+  await mutation(b, "claim", 409);
+  const latest = (await view(a)).activity[0];
+  assert.ok(latest.unread);
+  await call(a, "read", { space, cursor: latest.cursor });
+  assert.equal((await call(a, "list")).groups[0].unread, 0);
+  assert.ok(!(await view(a)).activity.some((e) => e.unread));
   const bill = await view(a);
   assert.equal(bill.rows[0].share, 901);
   assert.equal(bill.rows[1].share, 100);
-  assert.equal(bill.activity[0].event, "added an itemized expense");
+  assert.ok(bill.activity.some((e) => e.event === "added an itemized expense"));
   const pay = {
     space,
     id: crypto.randomUUID(),
@@ -472,6 +508,7 @@ test("Shared groups isolate private data, require consent and preserve historica
   await call(c, "repay", pay, 404);
   await call(b, "repay", pay, 400);
   await call(a, "repay", { ...pay, amount: "9.02" }, 400);
+  await call(a, "repay", { ...pay, date: "9999-12-31" }, 400);
   await call(a, "repay", pay);
   await call(a, "repay", { ...pay, id: crypto.randomUUID() }, 409);
   const partial = await view(b);
@@ -493,12 +530,91 @@ test("Shared groups isolate private data, require consent and preserve historica
   assert.equal(results.total, 3003);
   assert.equal(results.transfers[0].amount, 1503);
   await call(b, "undo", { space, id: base.id });
+  const paid = {
+    ...pay,
+    id: crypto.randomUUID(),
+    revision: (await view(a)).revision,
+  };
+  await call(a, "repay", paid);
+  await call(a, "confirm", paid, 404);
+  const confirmation = {
+    ...paid,
+    revision: (await view(b)).repayments[0].revision,
+  };
+  await call(b, "confirm", confirmation);
+  await call(b, "reject", confirmation, 409);
+  await call(a, "reverse", paid, 404);
+  assert.ok((await view(a)).repayments[0].confirmed);
+  await call(b, "add", {
+    ...base,
+    payer: first,
+    participants: [first],
+    allowClaims: true,
+    items: [{ label: "Meal", amount: base.amount, participants: [first] }],
+  });
+  const unpaid = {
+    ...paid,
+    id: crypto.randomUUID(),
+    revision: (await view(a)).revision,
+  };
+  await call(a, "repay", unpaid);
+  await call(b, "reject", {
+    ...unpaid,
+    revision: (await view(b)).repayments[0].revision,
+  });
+  assert.equal((await view(a)).repayments.length, 1);
   await call(a, "remove", { space, member: g.me });
+  assert.equal((await view(a)).entries.at(-1).items[0].open, false);
+  await mutation(a, "release", 409);
   await call(b, "view", { space }, 404);
   await call(b, "add", { ...base, id: crypto.randomUUID() }, 404);
   await call(a, "add", { ...base, id: crypto.randomUUID() }, 400);
-  assert.equal((await view(a)).total, 2002);
+  assert.equal((await view(a)).total, 3003);
   assert.equal((await api("journal", 200, null, a)).journal, a.journal);
+  // A sender cannot make a disputed payment permanent by leaving the group.
+  const other = await call(a, "create", {
+    title: "Dinner",
+    currency: "EUR",
+    alias: "Seat One",
+  });
+  const link = await call(a, "invite", other);
+  await call(b, "request", { token: link.token, alias: "Seat   One" }, 409);
+  const request = await call(b, "request", {
+    token: link.token,
+    alias: "Seat Two",
+  });
+  await call(a, "approve", {
+    ...other,
+    invite: link.invite,
+    code: request.code,
+  });
+  const host = (await call(a, "view", other)).me;
+  const guest = (await call(b, "view", other)).me;
+  await call(a, "add", {
+    ...base,
+    ...other,
+    id: crypto.randomUUID(),
+    participants: [guest],
+    payer: host,
+  });
+  const payment = {
+    ...other,
+    id: crypto.randomUUID(),
+    to: host,
+    amount: "10.01",
+    date: base.date,
+    revision: (await call(b, "view", other)).revision,
+  };
+  await call(b, "repay", payment);
+  const pending = await call(a, "view", other);
+  assert.equal(pending.transfers.length, 0);
+  await call(b, "leave", other);
+  await call(a, "reject", {
+    ...payment,
+    revision: pending.repayments[0].revision,
+  });
+  assert.equal((await call(a, "view", other)).transfers[0].amount, 1001);
+  await call(a, "delete", other);
   await call(a, "delete", { space });
   await call(a, "view", { space }, 404);
 });

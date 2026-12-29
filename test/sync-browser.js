@@ -46,6 +46,9 @@ try {
   };
   const a = await device(true);
   assert.equal(await a.isChecked("#cloud"), false);
+  const b = await device(false);
+  await b.click("#remember");
+  await b.waitForSelector("#draft-status:has-text('Saved on this device')");
   a.once("dialog", (d) => d.accept());
   await save(a, "#cloud");
   await a.click("#inbox-close");
@@ -56,9 +59,16 @@ try {
   await a.waitForFunction(
     () => document.querySelector("#sync").textContent === "Saved to account",
   );
+  const price = a.locator(".line-amount").first();
+  const original = await price.inputValue();
+  await price.fill("1".repeat(49));
+  await a.click("#save-corrections");
+  await a.waitForSelector("#shares:has-text('Corrections not saved')");
+  await price.fill(original);
   await a.fill("#description", "Synthetic team meal");
   await save(a, "#save-corrections");
-  const b = await device(false);
+  await b.reload();
+  await b.click("#open-inbox");
   assert.ok(await b.isChecked("#cloud"));
   await b.click(".draft");
   assert.equal(await b.inputValue("#description"), "Synthetic team meal");
@@ -77,9 +87,12 @@ try {
   assert.equal(await b.innerText("#spent"), "$45.76");
   b.once("dialog", (d) => d.accept());
   await save(b, "#cloud");
+  assert.ok(await b.isChecked("#remember"));
+  assert.ok(await b.isEnabled("#remember"));
   await a.reload();
   await a.click("#open-inbox");
   assert.equal(await a.isChecked("#cloud"), false);
+  await b.waitForSelector("#draft-status:has-text('Saved on this device')");
   assert.doesNotMatch(
     payloads.join(""),
     /receipt\.png|blob:|image\/png|base64|"file":/,

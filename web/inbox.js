@@ -1,3 +1,4 @@
+import { syncDrafts } from "./sync.js";
 import { draftStore } from "./drafts.js";
 import { bankRows, maxCsv } from "./bank.js";
 import { allocation, group, settle, settlementFor } from "./engine.js";
@@ -54,7 +55,7 @@ export async function createInbox({
     if (!inboxKey) throw Error();
     storage = await draftStore(inboxKey);
     parked = !!(cloud && storage.saved);
-    if (storage.saved && !cloud) {
+    if (storage.saved) {
       const { queue, photos } = storage.saved;
       if (
         !Array.isArray(queue) ||
@@ -62,13 +63,18 @@ export async function createInbox({
         queue.length + photos.length > 100
       )
         throw Error();
-      storage.saved = undefined;
-      personal.queue = queue;
-      photos.forEach((job) => pendingPhotos.add(job));
-      enabled = true;
+      if (!cloud) resumeDevice();
     }
   } catch {
     failure = "Device storage unavailable. New drafts are temporary.";
+  }
+  function resumeDevice() {
+    const { queue, photos } = storage.saved;
+    personal.queue = queue.concat(personal.queue);
+    photos.forEach((job) => pendingPhotos.add(job));
+    storage.saved = undefined;
+    parked = false;
+    enabled = true;
   }
   function storageStatus() {
     const status = $("#draft-status");
@@ -254,7 +260,7 @@ export async function createInbox({
           accountStore
             ? `<label class="verify"><input type="checkbox" id="cloud" ${cloud ? "checked" : ""}>Sync drafts across my devices</label>
         <small>Sync sends current and future draft details and corrections to your account. The host can read them. Photos, failed scans and original files stay here. Reload to see changes from other devices.</small>
-        <small role="status" id="cloud-status"></small>${parked ? "<small>A separate saved inbox on this device is paused. Turn off sync and reload to return to it.</small>" : ""}`
+        <small role="status" id="cloud-status"></small>${parked ? (cloud ? "<small>A separate saved inbox on this device is paused while sync is on.</small>" : "<small>Your saved device inbox is paused. Enable device saving to combine it with this tab. Reloading clears temporary drafts and restores only the saved inbox.</small>") : ""}`
             : ""
         }
         <div ${cloud ? "hidden" : ""}><label class="verify"><input type="checkbox" id="remember" ${enabled ? "checked" : ""} ${failure ? "disabled" : ""}>Keep drafts and photos on this device</label>
@@ -361,12 +367,44 @@ export async function createInbox({
         )
           return;
         cloud = next;
+        if (
+          !cloud &&
+          parked &&
+          !failure &&
+          !personal.queue.length &&
+          !pendingPhotos.size
+        )
+          resumeDevice();
         accountStore.setInbox(cloud ? personal.queue : null);
         list();
       };
-      if (parked) $("#remember").disabled = true;
     }
     $("#remember").onchange = (e) => {
+      if (parked) {
+        e.target.checked = false;
+        const { queue, photos } = storage.saved;
+        if (
+          queue.length +
+            photos.length +
+            personal.queue.length +
+            pendingPhotos.size >
+          100
+        ) {
+          $("#draft-status").textContent =
+            "Finish some temporary drafts before combining. The device limit is 100.";
+          return;
+        }
+        if (
+          !confirm(
+            "Combine this tab with the saved inbox and keep drafts and photos unencrypted on this device?",
+          )
+        )
+          return;
+        resumeDevice();
+        persist();
+        list();
+        return;
+      }
       enabled = e.target.checked;
       persist(!enabled);
     };
@@ -494,7 +532,12 @@ export async function createInbox({
       back: () => list(),
       manual(file) {
         dialog.close();
-        openManual(file);
+        openManual(file, () => {
+          if (retryJob && pendingPhotos.delete(retryJob)) {
+            persist();
+            badge();
+          }
+        });
       },
       deliver(rows, direct) {
         const replaces = retryJob && rows[0]?.file;
@@ -916,6 +959,16 @@ export async function createInbox({
             label,
             amount,
           }));
+        if (!sample) {
+          try {
+            syncDrafts([{ ...source, corrections: values }]);
+          } catch {
+            $("#shares").textContent =
+              "Corrections not saved. Use up to 50 items, 48 characters per item price and 120 per other field. Remove tabs and line breaks.";
+            $("#shares").scrollIntoView({ block: "nearest" });
+            return;
+          }
+        }
         source.corrections = values;
         persist();
         list("Corrections kept with this draft. Nothing posted.");

@@ -383,7 +383,7 @@ function sharingFields(book, e) {
  <label><span id="payer-label">Paid by</span><select required name="payer"><option value="">Choose a person</option>${book.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
  <fieldset><legend>Split equally among</legend>${book.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset>`;
 }
-function edit(entry, index, candidate = false, image = null) {
+function edit(entry, index, candidate = false, image = null, onPosted) {
   if (entry?.origins && !candidate) return inbox.edit(g, entry);
   let target = g;
   const linked = books.slice(1).filter((book) => book.me !== null);
@@ -466,6 +466,7 @@ function edit(entry, index, candidate = false, image = null) {
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
       followEntry(target, row);
+      onPosted?.();
       if (solo) tab = 0;
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
@@ -1160,7 +1161,8 @@ const inbox = await createInbox({
   inboxKey: account ? store.inboxKey : "demo",
   books,
   getBook: () => g,
-  openManual: (file) => edit(undefined, undefined, false, file),
+  openManual: (file, onPosted) =>
+    edit(undefined, undefined, false, file, onPosted),
   escape,
   onSave(book, entry) {
     g = book;

@@ -65,6 +65,13 @@ export function setupSharing(post, username) {
     const r = await post("groups", { action, ...fields });
     if (!r.ok && action === "view" && [401, 403, 404].includes(r.status))
       render("Group unavailable", back);
+    if (
+      r.status === 409 &&
+      ["claim", "release", "closeClaims"].includes(action)
+    )
+      throw Error("The receipt changed. Refresh and check the latest split.");
+    if (r.status === 409 && ["confirm", "reject", "read"].includes(action))
+      throw Error("The group changed. Refresh and review the latest activity.");
     if (!r.ok && action === "repay" && r.status === 409)
       throw Error(
         "The group changed. Cancel and check the latest balance before recording.",
@@ -77,6 +84,7 @@ export function setupSharing(post, username) {
           403: "You do not have permission.",
           404: "This invitation or group is unavailable. Check access or ask for a new link.",
           409: "Check for an existing membership, duplicate name or group limit. Refresh before retrying.",
+          422: "This claim would leave a negative share. Ask the author to adjust the discount.",
           429: "Too many requests. Try again later.",
         }[r.status] || "Could not save. Refresh to check before retrying.",
       );
@@ -132,12 +140,13 @@ export function setupSharing(post, username) {
   async function home(data) {
     data ??= await api("list");
     const { groups, waiting } = data;
+    badge(groups);
     if (!dialog.open) return;
     render(
       "Shared groups",
       `<p>Share a trip, dinner or household. Each member can add expenses. Your personal journal and budgets stay separate.</p>${live}
  ${waiting.map((r, i) => `<div class="group-card"><b>Waiting for approval · ${h(r.alias)}</b><p>Tell the owner this code privately · <strong>${r.code}</strong></p><button data-withdraw="${i}">Withdraw request</button></div>`).join("")}
- ${groups.map((g) => `<button class="group-row" data-space="${g.id}">${h(g.title)} · ${g.currency} ›</button>`).join("")}
+ ${groups.map((g) => `<button class="group-row" data-space="${g.id}">${h(g.title)} · ${g.currency}${g.unread ? ` · ${g.unread} unread` : ""}${g.requests ? ` · ${g.requests} awaiting approval` : ""} ›</button>`).join("")}
  <button id="group-create" class="primary">Create shared group</button> <button id="group-refresh">Refresh</button>`,
     );
     watch({ action: "list" }, (next) => {
@@ -174,6 +183,7 @@ export function setupSharing(post, username) {
     const scroll = dialog.scrollTop,
       expanded = $("#membership")?.open,
       historyOpen = $("#activity")?.open;
+    const unread = g.activity.filter((e) => e.unread).length;
     const left = g.budget - g.total;
     const inviteUrl = issued ? location.origin + "/join#" + issued.token : "";
     render(
@@ -189,10 +199,10 @@ export function setupSharing(post, username) {
  ${issued ? `<div class="group-card"><label>Single-use link · expires in 24 hours<input id="group-url" readonly value="${h(inviteUrl)}"></label><button id="group-copy">Copy link</button> ${navigator.share ? '<button id="group-share">Share link</button>' : ""}<small>Copy before closing. Send privately. Verify their code before approving.</small></div>` : ""}
  ${g.invites.length ? "<h3>Invitations</h3>" : ""}
  ${g.invites.map((v, i) => `<div class="group-card">${v.alias ? `<b>${h(v.alias)} requested access</b><p>Check their code · ${v.code}</p><button data-approve="${i}">Approve</button>` : `Open link · expires ${h(new Date(v.expires).toLocaleString())} `}<button data-revoke="${i}">${v.alias ? "Reject" : "Revoke"}</button></div>`).join("")}
- <details id="activity"><summary>Group activity</summary><small>Latest 100 changes · local time</small>
- ${g.activity.map((e) => `<p><b>${who(e.actor)}</b> ${h(e.event)}${e.target === null ? "" : " " + who(e.target)}${e.amount === null ? "" : " · " + fmt(e.amount)}<small>${h(new Date(e.at).toLocaleString())}</small></p>`).join("") || "No recent changes."}</details>
- ${g.repayments.length ? "<h3>Recorded repayments</h3><small>Reported by the sender. Check with the recipient.</small>" : ""}
- ${g.repayments.map((r) => `<div class="group-card payment">${who(r.from)} → ${who(r.to)} · ${fmt(r.amount)}<small>${r.date}</small>${r.mine ? `<button data-reverse="${r.id}">Remove repayment</button>` : ""}</div>`).join("")}
+ <details id="activity"><summary>Group activity${unread ? ` · ${unread} unread` : ""}</summary>${unread ? '<button id="mark-read">Mark all as read</button>' : ""}<small>Latest 100 changes · local time</small>
+ ${g.activity.map((e) => `<p>${e.unread ? "<strong>New</strong> " : ""}<b>${who(e.actor)}</b> ${h(e.event)}${e.target === null ? "" : " " + who(e.target)}${e.amount === null ? "" : " · " + fmt(e.amount)}<small>${h(new Date(e.at).toLocaleString())}</small></p>`).join("") || "No recent changes."}</details>
+ ${g.repayments.length ? "<h3>Recorded repayments</h3><small>Balances include pending payments. Confirmation does not change them again.</small>" : ""}
+ ${g.repayments.map((r) => `<div class="group-card payment">${who(r.from)} → ${who(r.to)} · ${fmt(r.amount)}<small>${r.date} · ${r.confirmed ? "Confirmed by recipient" : "Awaiting confirmation"}</small>${!r.confirmed && g.members[r.to].id === g.me ? `<button data-confirm="${r.id}">Confirm received</button> <button data-reject="${r.id}">Reject payment</button>` : ""}${r.mine && !r.confirmed ? `<button data-reverse="${r.id}">Remove repayment</button>` : ""}</div>`).join("")}
  <h3>Expenses</h3>
  ${
    g.entries
@@ -200,7 +210,22 @@ export function setupSharing(post, username) {
      .reverse()
      .map(
        (e) =>
-         `<div class="group-card"><b>${h(e.label)} · ${fmt(e.amount)}</b><small>${e.date} · Paid by ${who(e.payer)} · Added by ${who(e.author)}</small>${e.items ? e.items.map((i) => `<p>${h(i.label)} · ${fmt(i.amount)} · ${i.participants.map(who).join(", ")}</p>`).join("") : `<p>Split equally · ${e.participants.map(who).join(", ")}</p>`}${e.mine ? `<button data-undo="${e.id}">Remove expense</button>` : ""}</div>`,
+         `<div class="group-card"><b>${h(e.label)} · ${fmt(e.amount)}</b><small>${e.date} · Paid by ${who(e.payer)} · Added by ${who(e.author)}</small>${
+           e.items
+             ? e.items
+                 .map(
+                   (
+                     i,
+                     line,
+                   ) => `<p>${h(i.label)} · ${fmt(i.amount)} · ${i.participants.map(who).join(", ")}
+ ${i.open && i.amount > 0 && i.participants.every((k) => g.members[k].active) && (i.claimed || !i.participants.some((k) => g.members[k].id === g.me)) ? `<button data-action="${i.claimed ? "release" : "claim"}" data-entry="${e.id}" data-line="${line}">${i.claimed ? "Withdraw claim" : "Claim a share"}</button>` : ""}</p>`,
+                 )
+                 .join("") +
+               (e.items.some((i) => i.open)
+                 ? `<small>Open for claims · shares may change</small>${e.mine ? `<button data-action="closeClaims" data-entry="${e.id}">Close claims</button>` : ""}`
+                 : "")
+             : `<p>Split equally · ${e.participants.map(who).join(", ")}</p>`
+         }${e.mine ? `<button data-undo="${e.id}">Remove expense</button>` : ""}</div>`,
      )
      .join("") ||
    "<small>No expenses yet. Add a purchase when you’re ready.</small>"
@@ -226,7 +251,40 @@ export function setupSharing(post, username) {
     watch({ action: "view", space, known: g.revision }, (data) => {
       if (!data.unchanged) task(() => view(space, issued, data));
     });
-    const refresh = () => view(space);
+    const refresh = () => view(space, issued);
+    if ($("#mark-read"))
+      $("#mark-read").onclick = () =>
+        task(async () => {
+          await api("read", { space, cursor: g.activity[0].cursor });
+          await refresh();
+          $("#activity").open = true;
+        });
+    for (const el of dialog.querySelectorAll("[data-entry]"))
+      el.onclick = () =>
+        task(async () => {
+          const { action, entry, line } = el.dataset;
+          if (
+            !confirm(
+              action === "closeClaims"
+                ? "Lock these item assignments? Claims cannot reopen."
+                : action === "claim"
+                  ? "Join this item and split its price equally with the listed people?"
+                  : "Withdraw your claim and recalculate everyone’s shares?",
+            )
+          )
+            return;
+          const receipt = g.entries.find((e) => e.id === entry);
+          await api(action, {
+            space,
+            id: entry,
+            line: line === undefined ? undefined : Number(line),
+            revision:
+              line === undefined
+                ? receipt.receiptRevision
+                : receipt.items[Number(line)].revision,
+          });
+          await refresh();
+        });
     for (const el of dialog.querySelectorAll("[data-pay]"))
       el.onclick = () => {
         const t = g.transfers[el.dataset.pay],
@@ -291,7 +349,15 @@ export function setupSharing(post, username) {
         $("#group-share").onclick = () =>
           navigator.share({ url: inviteUrl }).catch(() => {});
     }
-    for (const action of ["approve", "revoke", "remove", "undo", "reverse"]) {
+    for (const action of [
+      "approve",
+      "revoke",
+      "remove",
+      "undo",
+      "reverse",
+      "confirm",
+      "reject",
+    ]) {
       for (const el of dialog.querySelectorAll("[data-" + action + "]"))
         el.onclick = () =>
           task(async () => {
@@ -299,9 +365,11 @@ export function setupSharing(post, username) {
               v = g.invites[value];
             if (
               !confirm(
-                action === "approve"
-                  ? "Verified the code with this person? They will see all expenses and can add purchases."
-                  : el.textContent + "?",
+                action === "confirm"
+                  ? "Have you received this payment? Confirmed records cannot be removed."
+                  : action === "approve"
+                    ? "Verified the code with this person? They will see all expenses and can add purchases."
+                    : el.textContent + "?",
               )
             )
               return;
@@ -309,8 +377,15 @@ export function setupSharing(post, username) {
               space,
               ...(action === "remove"
                 ? { member: Number(value) }
-                : action === "undo" || action === "reverse"
-                  ? { id: value }
+                : action === "undo" ||
+                    action === "reverse" ||
+                    action === "confirm" ||
+                    action === "reject"
+                  ? {
+                      id: value,
+                      revision: g.repayments.find((r) => r.id === value)
+                        ?.revision,
+                    }
                   : { invite: v.id, code: v.code }),
             });
             await refresh();
@@ -396,7 +471,7 @@ export function setupSharing(post, username) {
  <label>Date<input type="date" name="date" required value="${localDate()}"></label>
  <label>Paid by<select name="payer">${active.map((m) => `<option value="${m.id}" ${m.id === g.me ? "selected" : ""}>${h(m.name)}</option>`).join("")}</select></label>
  <label><input type="checkbox" id="by-item"> Split by item</label>
- <div id="group-items" hidden><small>Everyone will see these lines. Include tax or tips as separate items. Use a minus sign for discounts. Assign each line to one or more people.</small><div id="lines"></div><button type="button" id="add-line">Add item</button><p role="status" id="line-total"></p></div>
+ <div id="group-items" hidden><small>Everyone will see these lines. Include tax or tips as separate items. Use a minus sign for discounts. Assign each line to one or more people.</small><label><input id="allow-claims" type="checkbox"> Let members claim a share</label><small>Keep at least one assigned person per line. Others can join positive items until you close claims. Balances update immediately.</small><div id="lines"></div><button type="button" id="add-line">Add item</button><p role="status" id="line-total"></p></div>
  <fieldset id="equal"><legend>Split equally between</legend>${active.map((m) => `<label><input type="checkbox" name="share" value="${m.id}" checked> ${h(m.name)}</label>`).join("")}</fieldset>
  ${draft ? '<label><input id="group-checked" type="checkbox" required> I checked the currency, total and split.</label>' : ""}
  <button class="primary">Confirm expense</button></form><button id="group-cancel">Cancel</button>`,
@@ -505,7 +580,10 @@ export function setupSharing(post, username) {
           date: data.get("date"),
           payer: Number(data.get("payer")),
           ...(toggle.checked
-            ? split()
+            ? {
+                ...split(),
+                ...($("#allow-claims").checked ? { allowClaims: true } : {}),
+              }
             : { participants: data.getAll("share").map(Number) }),
         });
         await refresh();
@@ -521,7 +599,30 @@ export function setupSharing(post, username) {
     render("Shared groups", "Loading…");
     task(home);
   }
-  document.querySelector("#shared").onclick = open;
+  const shared = document.querySelector("#shared");
+  shared.onclick = open;
+  function badge(groups) {
+    const count = groups.reduce((n, g) => n + g.unread + g.requests, 0);
+    shared.textContent = count
+      ? "Shared groups (" + count + ")"
+      : "Shared groups";
+  }
+  let checking = false;
+  async function notify() {
+    if (document.hidden || dialog.open || checking) return;
+    checking = true;
+    try {
+      const response = await post("groups", { action: "list" });
+      if (response.ok) badge((await response.json()).groups);
+      else if ([401, 403].includes(response.status)) clearInterval(alerts);
+    } catch {
+    } finally {
+      checking = false;
+    }
+  }
+  const alerts = setInterval(notify, 30000);
+  dialog.addEventListener("close", notify);
+  notify();
   try {
     if (sessionStorage.getItem("cuadra-invite")) open();
   } catch {}

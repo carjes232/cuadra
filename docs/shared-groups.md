@@ -30,15 +30,25 @@ Use **Split by item** on a scanned receipt or a manual expense. Edit names and p
 
 Each line needs at least one person. Use up to 50 lines and make sure they sum to the total. Enter discounts with a minus sign and assign them so no person has a negative share. Check the preview and choose **Confirm expense**. All members, including future members, can see the item names, prices and assignments when you post an itemized split.
 
+### Let people claim their share
+
+Before posting an itemized receipt, select **Let members claim a share**. Each line starts with at least one assigned person. Anyone else in the group can choose **Claim a share** on a positive line and split its price equally with the people already listed. A claim changes balances immediately. Members can withdraw their own claims while open. They cannot remove the original assignments. Discounts keep their original assignments. A claim that would make a share negative is blocked. Lines involving former members are locked.
+
+The author can **Close claims** to freeze the assignments. Claims also close if the author leaves or loses access. Agree on the split before settling up. Removing an expense still removes its assignments.
+
 ## Record money already sent
 
 After paying someone outside Cuadra, the sender can choose **Record repayment** beside a suggestion to another active member. Enter a partial amount or the full suggestion, check the date and confirm. If the group changed, reopen the suggestion and check the balance first. In the example above, recording €5 reduces the €15 debt to €10. Spending stays at €70.
 
-The sender can remove an incorrect record and enter it again. All members can see the sender, recipient, amount and date. The recipient should check the payment independently. Cuadra does not send or verify money. Removing a purchase leaves existing repayment records intact.
+The sender can remove a pending record and enter it again. The recipient can choose **Reject payment** to remove an inaccurate pending record and restore the previous balance, even after the sender leaves. Choose **Confirm received** after checking the money arrived. Confirmation locks the record and does not count the payment twice. Confirmed records cannot be edited or removed individually. All members can see the sender, recipient, amount and date. The recipient should check the payment independently. Cuadra does not send or verify money. Removing a purchase leaves existing repayment records intact.
+
+## Group notifications
+
+The **Shared groups** count includes other members’ unread activity and requests you can approve. Cuadra checks every 30 seconds with the app visible and the panel closed. Open the group list for counts per group. In **Group activity**, select **Mark all as read** to clear the displayed events across your devices. Newer events stay unread. Requests remain until resolved or expired. Counts cover the retained activity history, including earlier activity visible when you join. Notifications are in-app only.
 
 ## Review changes
 
-Open **Group activity** for the latest 100 changes, newest first, in your local time. The group stores the member name, action, time and applicable amount or affected member for purchases, repayments, budget changes and membership actions. Removed entries can still appear as events with their amounts. Item names, photos and private invitation details are excluded from the activity log. Recording starts when this feature is installed. Earlier events are not reconstructed.
+Open **Group activity** for the latest 100 changes (including up to 25 claim and withdrawal events), newest first, in your local time. The group stores the member name, action, time and applicable amount or affected member for purchases, claims, repayments, confirmations, budget changes and membership actions. Removed entries can still appear as events with their amounts. Item names, photos and private invitation details are excluded from the activity log. Recording starts when this feature is installed. Earlier events are not reconstructed.
 
 ## What members control
 

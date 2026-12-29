@@ -37,6 +37,14 @@ try {
   await a.click("#group-invite");
   const url = await a.inputValue("#group-url");
   assert.ok(url.startsWith(origin + "/join#"));
+  const refreshed = a.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/groups") &&
+      r.request().postDataJSON().action === "view",
+  );
+  await a.click("#group-refresh");
+  await refreshed;
+  assert.equal(await a.inputValue("#group-url"), url);
   const b = await signup(url);
   await alias(b, "Guest");
   await submit(b);
@@ -110,6 +118,7 @@ try {
   );
   assert.equal(await b.inputValue("#groups-panel [name=label]"), "Cafe");
   await b.check("#by-item");
+  await b.check("#allow-claims");
   const rows = b.locator("#lines fieldset");
   assert.ok((await rows.count()) >= 2);
   for (const row of await rows.all())
@@ -124,6 +133,7 @@ try {
   assert.equal(added.length, 1);
   assert.deepEqual(Object.keys(added[0]).sort(), [
     "action",
+    "allowClaims",
     "amount",
     "date",
     "id",
@@ -134,6 +144,19 @@ try {
     "space",
   ]);
   assert.ok(added[0].items.every((i) => i.participants.length === 1));
+  const act = async (p, sel) => {
+    p.once("dialog", (d) => d.accept());
+    await p.locator(sel).first().click();
+  };
+  await act(a, '[data-action="claim"]');
+  await act(a, '[data-action="release"]');
+  await a.waitForSelector('[data-action="claim"]');
+  await b.click("#group-refresh");
+  await b.waitForResponse(
+    (r) => r.url().endsWith("/api/groups") && r.request().postDataJSON().known,
+  );
+  await act(b, '[data-action="closeClaims"]');
+  await a.waitForSelector('[data-action="claim"]', { state: "detached" });
   await b.click("[data-pay]");
   assert.equal(await b.inputValue("#groups-panel [name=amount]"), "15.00");
   await b.fill("#groups-panel [name=amount]", "5");
@@ -152,7 +175,23 @@ try {
   await b.click("[data-pay]");
   await submit(b);
   await a.getByText(/Host .you. · settled/).waitFor();
+  await act(a, "[data-reject]");
+  await b.click("[data-pay]");
+  assert.equal(await b.inputValue("#groups-panel [name=amount]"), "15.00");
+  await submit(b);
+  await a.getByText(/Host .you. · settled/).waitFor();
   assert.match(await a.innerText("#groups-panel"), /EUR 93.54/);
+  await act(a, "[data-confirm]");
+  await b.getByText(/Confirmed by recipient/).waitFor();
+  assert.equal(await b.locator("[data-reverse]").count(), 0);
+  await a.click("#activity summary");
+  assert.match(await a.innerText("#activity summary"), /unread/);
+  await a.click("#mark-read");
+  await a.waitForSelector("#mark-read", { state: "detached" });
+  await a.click("#groups-back");
+  await a.waitForSelector("[data-space]");
+  assert.doesNotMatch(await a.innerText("[data-space]"), /unread/);
+  await a.click("[data-space]");
   await a.click("#membership summary");
   a.once("dialog", (d) => d.accept());
   await a.click("[data-remove]");
@@ -174,7 +213,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two accounts, invitation signup, approval, live updates, group budget, local Spanish receipt review, item splits, repayments, history, settlement, removal and cleanup passed.",
+    "Two accounts, invitation signup, approval, live updates, group budget, local Spanish receipt review, item claims, repayment confirmation, unread notifications, history, settlement, removal and cleanup passed.",
   );
 } finally {
   await browser?.close();

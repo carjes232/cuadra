@@ -250,22 +250,35 @@ try {
   const chosen = [
     "examples/receipt.png",
     "web/icon-192.png",
+    "web/icon-192.png",
     "examples/receipt.png",
   ];
   await $("#picker").setInputFiles(chosen);
   await $("#batch-title").waitFor();
   const workerCount = workers;
-  assert.equal(await $("#batch-files li").count(), 3);
+  assert.equal(await $("#batch-files li").count(), 4);
   await click("#account-options summary");
   await $("#scope").fill("Shared");
   assert.equal(workers, workerCount);
   await click("#read-receipt");
-  await $(".photo-job").waitFor({ timeout: 60000 });
+  await $(".photo-job").first().waitFor({ timeout: 60000 });
   assert.equal(await $(".draft").count(), 2);
-  assert.match(await $("#inbox").innerText(), /2 of 3 photos read/);
+  assert.match(await $("#inbox").innerText(), /2 of 4 photos read/);
   assert.match(await $("#inbox").innerText(), /Possible overlap/);
   assert.equal(await saved(), beforeBatch);
   await fits();
+  await $("[data-retry-photo]").first().click();
+  await click("#manual");
+  await click("#cancel");
+  await click("#open-inbox");
+  assert.equal(await $(".photo-job").count(), 2);
+  await $("[data-retry-photo]").first().click();
+  await click("#manual");
+  await $("[name=label]").fill("Manual purchase");
+  await $("[name=amount]").fill("7.99");
+  await click("#confirm");
+  await click("#open-inbox");
+  assert.equal(await $(".photo-job").count(), 1);
   await click("[data-retry-photo]");
   await $("#manual").waitFor();
   assert.equal(await $("#scope").inputValue(), "Shared");
@@ -282,7 +295,7 @@ try {
   await click("#post");
   assert.match(await $("#inbox").innerText(), /Already recorded · 2/);
   assert.equal(await $("#open-inbox").textContent(), "AI inbox");
-  assert.equal(JSON.parse(await saved()).books[0].entries.length, 1);
+  assert.equal(JSON.parse(await saved()).books[0].entries.length, 2);
   assert.doesNotMatch(await saved(), /receipt\.png|icon-192|blob:|image\/png/);
   await click("#inbox-close");
   // A new journal can assign the same sample photo item by item in a group.
