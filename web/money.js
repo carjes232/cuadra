@@ -63,3 +63,11 @@ export function cents(input, code) {
   if (!value) throw Error("Enter more than zero.");
   return value;
 }
+
+// Only item lines may be discounts. Purchase totals stay positive.
+export function itemCents(input, code) {
+  const value = input.trim();
+  return /^[-−]/.test(value)
+    ? -cents(value.slice(1), code)
+    : cents(value, code);
+}

@@ -22,10 +22,26 @@ The owner can **Set group budget** for the whole trip or activity. Everyone sees
 
 Choose **Scan receipt**, pick an image, select English or Spanish and choose **Read receipt**. For a local example use [the fictional Spanish receipt](../examples/recibo-eur.png) in a EUR group. Compare the photo with the editable description, date and total. Check the currency carefully when the reader cannot find one. A detected currency mismatch stops the scan. Use **Enter manually** if the reader is unavailable or you need to enter a converted amount.
 
-Choose the payer and who splits the total equally. Check the confirmation box and choose **Confirm expense**. Members see the same fields as a manual purchase. The photo and item lines stay on your device and are discarded when you leave the review. There is no shared image archive or item-level split. Check for an existing entry before posting a receipt someone else may have entered.
+Choose the payer. Leave the default equal split in place to share only the total, or choose **Split by item**. Check for an existing entry before posting. The photo stays on your device.
+
+## Assign individual items
+
+Use **Split by item** on a scanned receipt or a manual expense. Edit names and prices, then leave each person checked only on the lines they share. Add tax and tips as separate lines. For example, assign an €8 meal to one diner and a €2.01 tip to both. The preview shows each share, including the extra cent allocated in group joining order.
+
+Each line needs at least one person. Use up to 50 lines and make sure they sum to the total. Enter discounts with a minus sign and assign them so no person has a negative share. Check the preview and choose **Confirm expense**. All members, including future members, can see the item names, prices and assignments when you post an itemized split.
+
+## Record money already sent
+
+After paying someone outside Cuadra, the sender can choose **Record repayment** beside a suggestion to another active member. Enter a partial amount or the full suggestion, check the date and confirm. If the group changed, reopen the suggestion and check the balance first. In the example above, recording €5 reduces the €15 debt to €10. Spending stays at €70.
+
+The sender can remove an incorrect record and enter it again. All members can see the sender, recipient, amount and date. The recipient should check the payment independently. Cuadra does not send or verify money. Removing a purchase leaves existing repayment records intact.
+
+## Review changes
+
+Open **Group activity** for the latest 100 changes, newest first, in your local time. The group stores the member name, action, time and applicable amount or affected member for purchases, repayments, budget changes and membership actions. Removed entries can still appear as events with their amounts. Item names, photos and private invitation details are excluded from the activity log. Recording starts when this feature is installed. Earlier events are not reconstructed.
 
 ## What members control
 
 Every member can add purchases, name an active payer, split among selected active members and remove their own submissions. Entries show who added them. To correct a mistake, remove your entry and add it again. Earlier splits do not change when someone joins. Use **Manage membership** to leave or, as owner, remove a member or delete the entire group. Removing someone blocks future access but keeps historical entries, names and balances. Previously viewed information cannot be recalled.
 
-Deleting an account deletes its owned groups for everyone. Its contributions in groups owned by others remain. Shared data is stored separately from journal exports and imports. Personal reports do not automatically count these expenses. Private groups keep their existing features including travel currency conversion, wallets and personal budget links. They cannot be published as shared groups. This version supports equal splits in a single group currency, up to 50 historical participants and 2,000 purchases per shared group.
+Deleting an account deletes its owned groups for everyone. Its contributions in groups owned by others remain. Shared data is stored separately from journal exports and imports. Personal reports do not automatically count these expenses. Private groups keep their existing features including travel currency conversion, wallets and personal budget links. They cannot be published as shared groups. This version supports equal and itemized splits in a single group currency, up to 50 historical participants and up to 2,000 purchases and 2,000 repayment records per shared group.

@@ -109,6 +109,12 @@ try {
     (r) => r.url().endsWith("/api/groups") && r.request().postDataJSON().known,
   );
   assert.equal(await b.inputValue("#groups-panel [name=label]"), "Cafe");
+  await b.check("#by-item");
+  const rows = b.locator("#lines fieldset");
+  assert.ok((await rows.count()) >= 2);
+  for (const row of await rows.all())
+    await row.locator("[name=part]").first().uncheck();
+  assert.match(await b.innerText("#line-total"), /Guest · EUR 23.54/);
   await b.check("#group-checked");
   await submit(b);
   await a.getByText(/EUR 93.54/).waitFor();
@@ -121,17 +127,38 @@ try {
     "amount",
     "date",
     "id",
+    "items",
     "label",
     "participants",
     "payer",
     "space",
   ]);
-  await a.click("#groups-panel summary");
+  assert.ok(added[0].items.every((i) => i.participants.length === 1));
+  await b.click("[data-pay]");
+  assert.equal(await b.inputValue("#groups-panel [name=amount]"), "15.00");
+  await b.fill("#groups-panel [name=amount]", "5");
+  await submit(b);
+  await a.getByText(/Guest → Host · EUR 10.00/).waitFor();
+  assert.match(await a.innerText(".payment"), /EUR 5.00/);
+  assert.equal(await a.locator("[data-reverse]").count(), 0);
+  await a.click("#activity summary");
+  assert.match(
+    await a.innerText("#activity"),
+    /Guest recorded a repayment to Host/,
+  );
+  b.once("dialog", (d) => d.accept());
+  await b.click("[data-reverse]");
+  await a.getByText(/Guest removed a repayment to Host/).waitFor();
+  await b.click("[data-pay]");
+  await submit(b);
+  await a.getByText(/Host .you. · settled/).waitFor();
+  assert.match(await a.innerText("#groups-panel"), /EUR 93.54/);
+  await a.click("#membership summary");
   a.once("dialog", (d) => d.accept());
   await a.click("[data-remove]");
   await a.getByText(/Guest .left./).waitFor();
   await b.waitForSelector("#group-error:not(:empty)");
-  await a.click("#groups-panel summary");
+  await a.click("#membership summary");
   a.once("dialog", (d) => d.accept());
   await a.click("#group-exit");
   await a.waitForSelector("#group-create");
@@ -147,7 +174,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Two accounts, invitation signup, approval, live updates, group budget, local Spanish receipt review, settlement, removal and cleanup passed.",
+    "Two accounts, invitation signup, approval, live updates, group budget, local Spanish receipt review, item splits, repayments, history, settlement, removal and cleanup passed.",
   );
 } finally {
   await browser?.close();

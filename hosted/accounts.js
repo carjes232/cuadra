@@ -375,7 +375,7 @@ export function accounts(
     // A tab opened before another login must never write into that new session.
     if (req.headers["x-journal-session"] !== guard) fail(403);
     if (path === "/api/groups") {
-      const body = await read(req, 8192);
+      const body = await read(req, 65536);
       if (session(req)?.guard !== guard) fail(401);
       if (body?.action === "view" || body?.action === "list")
         limit("group-read:" + owner, 600);

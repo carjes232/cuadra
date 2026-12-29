@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
-import { supported, cents } from "../web/money.js";
+import { supported, cents, itemCents } from "../web/money.js";
 import { validDate } from "../web/calendar.js";
-import { settle } from "../web/engine.js";
+import { allocation, settle } from "../web/engine.js";
 
 const id = () => randomBytes(16).toString("hex");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
@@ -35,6 +35,16 @@ export function sharedGroups(db) {
  id TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
  author INTEGER NOT NULL, payer INTEGER NOT NULL, participants TEXT NOT NULL,
  label TEXT NOT NULL,amount INTEGER NOT NULL,day TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS expense_items(
+ expense TEXT PRIMARY KEY REFERENCES expenses(id) ON DELETE CASCADE, lines TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS group_payments(
+ id TEXT PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+ sender INTEGER NOT NULL, recipient INTEGER NOT NULL, amount INTEGER NOT NULL, day TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS payments_space ON group_payments(space);
+ CREATE TABLE IF NOT EXISTS group_events(
+ seq INTEGER PRIMARY KEY, space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+ actor INTEGER NOT NULL, event TEXT NOT NULL, amount INTEGER, target INTEGER, at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS events_space ON group_events(space,seq);
  CREATE INDEX IF NOT EXISTS expenses_space ON expenses(space);`);
   const query = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
@@ -43,6 +53,22 @@ export function sharedGroups(db) {
       "SELECT id,alias,account FROM seats WHERE space=? ORDER BY id",
       space,
     );
+  function record(space, actor, event, amount = null, target = null) {
+    run(
+      "INSERT INTO group_events(space,actor,event,amount,target,at) VALUES(?,?,?,?,?,?)",
+      space,
+      actor,
+      event,
+      amount,
+      target,
+      Date.now(),
+    );
+    run(
+      "DELETE FROM group_events WHERE space=? AND seq <= (SELECT seq FROM group_events WHERE space=? ORDER BY seq DESC LIMIT 1 OFFSET 100)",
+      space,
+      space,
+    );
+  }
   function unique(space, name) {
     const seats = members(space);
     check(
@@ -85,6 +111,7 @@ export function sharedGroups(db) {
         user,
         label(b.alias),
       );
+      record(target, members(target)[0].id, "created the group");
       return { space: target };
     }
     if (action === "request") {
@@ -126,10 +153,40 @@ export function sharedGroups(db) {
       me = seats.find((m) => m.account === user);
     check(group && me, 404);
     const owner = group.owner === user;
+    const index = (key) => seats.findIndex((m) => m.id === key);
+    const active = (key) =>
+      seats.some((m) => m.id === key && m.account !== null);
+    const price = (value) => {
+      try {
+        return cents(value, group.currency);
+      } catch {
+        check(false);
+      }
+    };
+    const log = (event, amount, target) =>
+      record(space, me.id, event, amount, target);
     if (action === "view") {
-      const index = (key) => seats.findIndex((m) => m.id === key);
+      const activity = query(
+        "SELECT actor,event,amount,target,at FROM group_events WHERE space=? ORDER BY seq DESC",
+        space,
+      ).map((e) => ({
+        ...e,
+        actor: index(e.actor),
+        target: e.target === null ? null : index(e.target),
+      }));
+      const repayments = query(
+        "SELECT * FROM group_payments WHERE space=? ORDER BY rowid DESC",
+        space,
+      ).map((r) => ({
+        id: r.id,
+        from: index(r.sender),
+        to: index(r.recipient),
+        amount: r.amount,
+        date: r.day,
+        mine: r.sender === me.id,
+      }));
       const purchases = query(
-        "SELECT * FROM expenses WHERE space=? ORDER BY rowid",
+        "SELECT e.*,i.lines FROM expenses e LEFT JOIN expense_items i ON e.id=i.expense WHERE e.space=? ORDER BY e.rowid",
         space,
       );
       const budget =
@@ -149,6 +206,8 @@ export function sharedGroups(db) {
           budget,
           invites,
           purchases,
+          activity,
+          repayments,
         ]),
       );
       if (b.known === revision) return { unchanged: true };
@@ -161,6 +220,12 @@ export function sharedGroups(db) {
         payer: index(e.payer),
         author: index(e.author),
         participants: JSON.parse(e.participants).map(index),
+        items: e.lines
+          ? JSON.parse(e.lines).map((i) => ({
+              ...i,
+              participants: i.participants.map(index),
+            }))
+          : undefined,
         mine: e.author === me.id,
       }));
       const people = seats.map((m) => m.alias);
@@ -178,14 +243,64 @@ export function sharedGroups(db) {
         invites,
         budget,
         revision,
+        activity,
+        repayments,
         entries,
         ...settle({
           people,
           wallets: people.map(() => ""),
           entries,
+          repayments,
           currency: group.currency,
         }),
       };
+    }
+    if (action === "repay") {
+      check(
+        typeof b.id === "string" &&
+          /^[a-f0-9-]{36}$/.test(b.id) &&
+          validDate(b.date) &&
+          active(b.to) &&
+          b.to !== me.id,
+      );
+      const amount = price(b.amount);
+      const current = handle(user, { action: "view", space });
+      check(current.revision === b.revision, 409);
+      check(
+        current.transfers.some(
+          (t) =>
+            t.from === me.alias &&
+            t.to === seats[index(b.to)].alias &&
+            amount <= t.amount,
+        ),
+      );
+      check(current.repayments.length < 2000, 409);
+      check(
+        run(
+          "INSERT OR IGNORE INTO group_payments VALUES(?,?,?,?,?,?)",
+          b.id,
+          space,
+          me.id,
+          b.to,
+          amount,
+          b.date,
+        ).changes,
+        409,
+      );
+      log("recorded a repayment to", amount, b.to);
+      return {};
+    }
+    if (action === "reverse") {
+      check(typeof b.id === "string");
+      const [payment] = query(
+        "DELETE FROM group_payments WHERE space=? AND id=? AND sender=? RETURNING amount,recipient",
+        space,
+        b.id,
+        me.id,
+      );
+      check(payment, 404);
+      log("removed a repayment to", payment.amount, payment.recipient);
+      return {};
     }
     if (action === "add") {
       check(
@@ -193,7 +308,7 @@ export function sharedGroups(db) {
           /^[a-f0-9-]{36}$/.test(b.id) &&
           validDate(b.date),
       );
-      const active = (k) => seats.some((m) => m.id === k && m.account !== null);
+
       check(
         active(b.payer) &&
           Array.isArray(b.participants) &&
@@ -201,11 +316,36 @@ export function sharedGroups(db) {
           b.participants.every(active) &&
           new Set(b.participants).size === b.participants.length,
       );
-      let amount;
-      try {
-        amount = cents(b.amount, group.currency);
-      } catch {
-        check(false);
+      const amount = price(b.amount);
+      let items;
+      if (b.items !== undefined) {
+        check(
+          Array.isArray(b.items) && b.items.length > 0 && b.items.length <= 50,
+        );
+        items = b.items.map((i) => {
+          check(Array.isArray(i?.participants) && i.participants.every(active));
+          return {
+            label: label(i.label, 120),
+            amount: i.amount,
+            participants: i.participants,
+          };
+        });
+        try {
+          for (const item of items)
+            item.amount = itemCents(item.amount, group.currency);
+          const shares = allocation(seats.length, {
+            amount,
+            payer: index(b.payer),
+            participants: b.participants.map(index),
+            items: items.map((i) => ({
+              ...i,
+              participants: i.participants.map(index),
+            })),
+          });
+          check(shares.every((v) => v >= 0));
+        } catch {
+          check(false);
+        }
       }
       check(
         query("SELECT count(*) n FROM expenses WHERE space=?", space)[0].n <
@@ -226,37 +366,41 @@ export function sharedGroups(db) {
         ).changes,
         409,
       );
+      if (items)
+        run(
+          "INSERT INTO expense_items VALUES(?,?)",
+          b.id,
+          JSON.stringify(items),
+        );
+      log(items ? "added an itemized expense" : "added an expense", amount);
       return {};
     }
     if (action === "undo") {
       check(typeof b.id === "string");
-      check(
-        run(
-          "DELETE FROM expenses WHERE space=? AND id=? AND author=?",
-          space,
-          b.id,
-          me.id,
-        ).changes,
-        404,
+      const [removed] = query(
+        "DELETE FROM expenses WHERE space=? AND id=? AND author=? RETURNING amount",
+        space,
+        b.id,
+        me.id,
       );
+      check(removed, 404);
+      log("removed an expense", removed.amount);
       return {};
     }
     if (action === "leave") {
       check(!owner, 403);
+      log("left the group");
       run("UPDATE seats SET account=NULL WHERE id=?", me.id);
       return {};
     }
     check(owner, 403);
     if (action === "budget") {
-      if (b.amount === null)
+      if (b.amount === null) {
         run("DELETE FROM group_budgets WHERE space=?", space);
-      else {
-        let amount;
-        try {
-          amount = cents(b.amount, group.currency);
-        } catch {
-          check(false);
-        }
+        log("removed the budget");
+      } else {
+        const amount = price(b.amount);
+        log("set the budget", amount);
         run("INSERT OR REPLACE INTO group_budgets VALUES(?,?)", space, amount);
       }
       return {};
@@ -267,6 +411,7 @@ export function sharedGroups(db) {
     }
     if (action === "remove") {
       check(Number.isSafeInteger(b.member) && b.member !== me.id);
+      log("removed member", null, b.member);
       check(
         run(
           "UPDATE seats SET account=NULL WHERE space=? AND id=? AND account IS NOT NULL",
@@ -309,6 +454,7 @@ export function sharedGroups(db) {
         invite.applicant,
         invite.alias,
       );
+      log("approved member", null, members(space).at(-1).id);
     } else check(action === "revoke");
     run("DELETE FROM invitations WHERE id=?", invite.id);
     return {};

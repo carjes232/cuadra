@@ -436,6 +436,53 @@ test("Shared groups isolate private data, require consent and preserve historica
   };
   await call(b, "add", { ...base, participants: [g.me, g.me] }, 400);
   await call(b, "add", { ...base, payer: -1 }, 400);
+  const first = g.members[0].id;
+  const items = [
+    { label: "Meal", amount: "8.00", participants: [first] },
+    { label: "Tip", amount: "2.01", participants: [first, g.me] },
+  ];
+  for (const participants of [[], [-1], [first, first], [first]])
+    await call(
+      b,
+      "add",
+      { ...base, items: [items[0], { ...items[1], participants }] },
+      400,
+    );
+  await call(b, "add", { ...base, items, amount: "10.02" }, 400);
+  const discount = { label: "Discount", amount: "-1.00", participants: [g.me] };
+  await call(
+    b,
+    "add",
+    { ...base, items: [{ ...items[0], amount: "11.01" }, discount] },
+    400,
+  );
+  await call(b, "add", { ...base, items });
+  const bill = await view(a);
+  assert.equal(bill.rows[0].share, 901);
+  assert.equal(bill.rows[1].share, 100);
+  assert.equal(bill.activity[0].event, "added an itemized expense");
+  const pay = {
+    space,
+    id: crypto.randomUUID(),
+    amount: "4.01",
+    date: base.date,
+    revision: bill.revision,
+    to: g.me,
+  };
+  await call(c, "repay", pay, 404);
+  await call(b, "repay", pay, 400);
+  await call(a, "repay", { ...pay, amount: "9.02" }, 400);
+  await call(a, "repay", pay);
+  await call(a, "repay", { ...pay, id: crypto.randomUUID() }, 409);
+  const partial = await view(b);
+  assert.equal(partial.transfers[0].amount, 500);
+  assert.equal(partial.total, 1001);
+  assert.equal(partial.repayments[0].mine, false);
+  await call(b, "reverse", { space, id: pay.id }, 404);
+  await call(a, "reverse", { space, id: pay.id });
+  assert.equal((await view(b)).transfers[0].amount, 901);
+  await call(b, "undo", { space, id: base.id });
+  assert.equal((await view(a)).activity[0].event, "removed an expense");
   await call(b, "add", base);
   await call(b, "add", base, 409);
   await call(a, "undo", { space, id: base.id }, 404);
