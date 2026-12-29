@@ -269,6 +269,24 @@ function knownWord(word) {
   }
 }
 
+// Ignore common card prefixes and explicit transaction references only.
+// Keep branch names and bare numbers, which may identify distinct merchants.
+function merchant(text) {
+  return text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(
+      /^\s*(?:pos purchase|pos|debit card|compra con tarjeta|compra pos)\s+/,
+      "",
+    )
+    .replace(
+      /\s+(?:(?:ref|ticket|auth|referencia)\s*[:#-]?\s*|#)(?=[a-z0-9-]*\d)[a-z0-9-]{3,}\s*$/,
+      "",
+    )
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
 // Prefer a consistent prior choice for this description in this journal.
 // Contradictory history, weak matches and near ties get no suggestion.
 export function suggestCategory(label, items = [], history = [], editing) {
@@ -276,6 +294,26 @@ export function suggestCategory(label, items = [], history = [], editing) {
     text.trim().toLowerCase().normalize("NFC").replace(/\s+/g, " ");
   const name = key(label);
   if (name) {
+    const merchantKey = merchant(label);
+    const learned =
+      merchantKey.length >= 4
+        ? history.filter(
+            (row) =>
+              row !== editing &&
+              !row.income &&
+              row.amount > 0 &&
+              row.category !== "Other" &&
+              merchant(row.label) === merchantKey,
+          )
+        : [];
+    const categories = new Set(learned.map((row) => row.category));
+    if (categories.size > 1) return null;
+    if (learned.length >= 2)
+      return {
+        category: learned[0].category,
+        reason:
+          "Your " + learned.length + " previous purchases at this merchant",
+      };
     const matches = new Set(
       history
         .filter(

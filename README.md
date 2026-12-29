@@ -51,7 +51,9 @@ Start with an empty journal and USD. You paid for dinner for three. How much of 
 
 ## Try the personal dashboard
 
-1. In **My spending**, choose USD and add income of `250`. Add a purchase called `Groceries` for `30` in the same month. Choose **Use Food** when Cuadra suggests it, then confirm the transaction.
+1. In **My spending**, choose USD and add income of `250`. Add a purchase called `Groceries` for `30` in the same month. For variations of a merchant name, two consistent categorized purchases in the same journal or group can produce a suggestion. The matcher ignores common payment prefixes, accents and explicit reference suffixes while retaining store numbers. Conflicting categories suppress the suggestion. Correcting or deleting past entries changes the evidence immediately.
+
+Choose **Use Food** when Cuadra suggests it, then confirm the transaction.
 2. Set a monthly budget of `80`. Your spending is **$30**, with **$50** of budget left. Income minus spending is **$220**. Select **Food** to see the purchases behind that total. Choose **Clear filter** to see all activity again.
 3. Add `Taxi` for EUR 10 on the same day. Switch back to USD. Choose **All in USD → Review rates**. Enter a fictional rate of 1 EUR = 1.20 USD and choose **Save rate**. Combined spending is **$42**, leaving **$38** against the USD limit. **Show USD only** returns to the original $30.
 4. Add an expense for last month. Use the arrows or select a bar in the six-month chart to change months. The comparison uses the previous calendar month, even when the selected month is still in progress. A dash means no entries. A question mark means some rates are missing.
@@ -114,6 +116,8 @@ Custom categories appear in your personal journal, groups, receipt reviews and *
 
 The local classifier uses the description and receipt item labels. It can suggest Food, Home, Transport, Travel, Shopping, Health or Leisure from English and Spanish text. A matching description in the same journal or group takes priority when previous choices agree, including a custom category. A new custom label needs a previous choice before it can be suggested. Unknown or ambiguous wording may get no suggestion.
 
+For variations of a merchant name, two consistent categorized purchases in the same journal or group can produce a suggestion. The matcher ignores common payment prefixes, accents and explicit reference suffixes while retaining store numbers. Conflicting categories suppress the suggestion. Correcting or deleting past entries changes the evidence immediately.
+
 Choose **Use Food** or another suggested category, change it in the menu, or leave the entry uncategorized. A suggestion never posts an expense. For older entries, choose **Review categories**, select the changes you want and choose **Save categories**. A category change on a linked expense also appears in its group. Income stays outside the spending categories.
 
 The [classifier](web/categories.js) runs offline with a small set of fictional examples. It compares weighted word vectors using cosine similarity and votes across up to five nearest examples. It can misread an unfamiliar merchant or a mixed receipt. It suggests one category for the entire expense. No model download, API key or external AI service is required.
@@ -124,7 +128,7 @@ Run `node test/category-sample.js` for a reproducible check against 32 synthetic
 
 1. Choose **Upload receipt** and select the included [fictional receipt](examples/receipt.png). You can also open **AI inbox → Add documents** and drop or paste an image.
 2. Select **English** under **Receipt language**, then choose **Read receipt**. Cuadra reads the printed text on this device and opens a draft. Check the five lines, including the $2.50 discount, against the $45.76 total.
-3. Choose a journal or group, correct any mistakes and confirm the details. Only **Confirm & post** records the purchase. You can leave the draft in the inbox and come back before reloading.
+3. Choose a journal or group, correct any mistakes and confirm the details. Only **Confirm & post** records the purchase. Enable **Keep drafts and photos on this device** in AI inbox to resume after reloading.
 
 A clear, upright English or Spanish receipt works best. A missing date, ambiguous currency or incorrect total requires review. Try **Enter manually** if the reader cannot find a single printed total. No API key, browser AI model or cloud upload is needed.
 
@@ -169,6 +173,8 @@ Use either direction of a rate. For the market receipt, `1 COP = 0.00025 USD` gi
 Each expense keeps its own rate. A button offers the last recorded rate for the same currency in that group, with the expense date. Select it to reuse it explicitly. Editing a rate changes only that entry. Use the same rate and split for a full reversal. If a refund uses another rate, the group may have a balance left over.
 
 ## Try the AI inbox
+
+Choose **Import bank CSV** in the inbox and try the [fictional statement](examples/bank.csv). Select negative spending, preview the amounts, then add drafts for review. See [supported columns and saving options](INBOX.md#bank-csv).
 
 Choose **AI inbox → Try a sample**. Open the $54 receipt, choose **Me** as payer and keep the packed lunch for yourself by unchecking both guests on that line. Link posted charge **C41**, then choose **Post in practice**. Your share is $26. The two guests owe $14 each. Closing the sample clears it.
 

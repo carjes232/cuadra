@@ -2,6 +2,20 @@
 
 The inbox turns receipt photos or a set of card rows into drafts. Only a person can post a draft. You can try the whole review without an account or network connection once the app is ready offline.
 
+## Bank CSV
+
+1. Open **AI inbox → Import bank CSV**. Choose the [fictional statement](examples/bank.csv) and select **Negative** for spending. For your own fictional files, select the matching sign and date format. Reuse the same account nickname across overlapping statements.
+2. Choose **Preview** and verify each date, spending amount and credit. **Add drafts** places the rows in the inbox. Nothing is posted. Skip transfers and repayments, classify credits and check possible duplicates individually.
+3. Assign the first two sample purchases to Food and confirm each. Open the third to see a merchant suggestion. The fourth repeats a reference. Once you record one copy, the other is blocked. The credit needs classification and the pending fare cannot post.
+
+Use UTF-8 with a header and a comma, semicolon or tab separator. The limit is 256 KB and 100 transactions, subject to remaining inbox space. Quoted values can include commas. Extra columns are ignored. Use **Date**, **Description** and **Amount**, or replace Amount with **Debit** and **Credit** (positive values, only one nonzero per row). Examples of Spanish headers include Fecha, Descripción, Importe, Débito, Crédito, Moneda, Referencia and Estado. Currency, Reference and Status are optional. Use supported three-letter currencies or choose a fallback. Use posted or pending for status. Missing status requires manual verification. Unrecognized status, invalid dates and malformed rows stop the entire import.
+
+## Keep drafts on one device
+
+**Keep drafts and photos on this device** is off by default. It saves the inbox, including skipped drafts and photos waiting for retry, in unencrypted browser storage. It is separate from journal saving and exports. Anyone with access to this browser profile could read the data. Use fictional examples. Wait for **Saved on this device** before leaving. Sign back into the same account in this browser to resume. The demo has its own inbox.
+
+Use **Save corrections for later** to keep edited descriptions, dates, references, amounts, currency, an existing category and item text. Select the destination, splits and exchange rate again when returning. Confirmation, verification and duplicate decisions are never remembered. Turning off inbox saving deletes that saved copy and leaves the current tab open. Clear site data on each device to remove all local copies. Clearing site data also removes the local journal and offline cache.
+
 ## A $54 dinner in two minutes
 
 1. Choose **AI inbox → Try a sample**. This is a recorded reading of three fictional images. It opens a temporary group, separate from your journal. [Receipt](web/C.svg) · [Card activity](web/D.svg) · [Unclear receipt](web/E.svg)
@@ -19,7 +33,7 @@ From a personal journal or group choose **Upload receipt**. To drag or paste an 
 
 Choose one photo per receipt, check the file names and choose the language and optional account nickname for this set. Select **Read** to start the local reader. Cuadra reads one photo at a time. Each printed currency is checked separately. Choose missing currencies in review. For whole pesos without a clear currency, retry the individual photo with COP selected.
 
-**Stop and review** keeps completed drafts and lists remaining photos under **Photos needing attention**. An unreadable photo does not interrupt the others. Choose **Retry photo** to change its settings or **Remove** to discard it. Review each draft and any overlaps before posting. Clearing drafts or reloading removes pending photos. The inbox limit of 100 includes these photos and skipped drafts.
+**Stop and review** keeps completed drafts and lists remaining photos under **Photos needing attention**. An unreadable photo does not interrupt the others. Choose **Retry photo** to change its settings or **Remove** to discard it. Review each draft and any overlaps before posting. Clearing drafts removes pending photos. Reloading clears them unless inbox saving is enabled. The inbox limit of 100 includes these photos and skipped drafts.
 
 ### Read one receipt
 
@@ -49,7 +63,7 @@ A source checkout needs `npm ci` before `npm start` to include the reader. If yo
 - **Read with browser AI** is a separate option for receipts or card screenshots. It appears only if an image-capable `LanguageModel` reports availability. That option sends the selected image and [instructions](web/capture.js) to the installed browser model. There is no cloud fallback or model installer. This experimental API depends on the browser, device and installed model. Automated tests simulate that API. The local text reader has its own real browser test.
 - **Import an assistant’s response** lets you copy a generic prompt without journal data. If you choose to use a separate assistant, give it the instructions and fictional documents yourself. Review its data policy first. Paste the response or choose a JSON file and press **Review response**. Imported text has no attached image. Keep the original nearby for comparison.
 
-Check the signed amount and source evidence. Choose where to record the purchase, correct fields, choose the payer and assign people to each item. Changing the destination resets people and splits. Every item needs at least one person. Include tax and tip once, use a minus sign for discounts and reconcile the items to the printed total. **Confirm & post** records one entry. Back or Close discards edits to the draft and leaves the original draft available. Skip hides a draft until **Restore skipped**. **Clear all drafts** removes both visible and skipped drafts. Reloading loses unfinished drafts.
+Check the signed amount and source evidence. Choose where to record the purchase, correct fields, choose the payer and assign people to each item. Changing the destination resets people and splits. Every item needs at least one person. Include tax and tip once, use a minus sign for discounts and reconcile the items to the printed total. **Confirm & post** records one entry. Back or Close discards unsaved edits. Skip hides a draft until **Restore skipped**. **Clear all drafts** removes both visible and skipped drafts. Reloading loses temporary drafts.
 
 ### What the checks mean
 

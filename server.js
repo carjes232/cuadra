@@ -35,6 +35,8 @@ export const files = new Map(
     "D.svg",
     "E.svg",
     "imports.js",
+    "bank.js",
+    "drafts.js",
     "capture.js",
     "inbox.js",
     "inbox-example.js",

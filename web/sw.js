@@ -2,7 +2,7 @@
 importScripts("/reader-pack.js");
 const hostedDemo = self.location.pathname === "/demo/sw.js";
 const cacheName =
-  (hostedDemo ? "cuadra-demo-0.14.0-3-" : "cuadra-shell-0.14.0-3-") +
+  (hostedDemo ? "cuadra-demo-0.14.0-4-" : "cuadra-shell-0.14.0-4-") +
   self.cuadraReaderFiles.length;
 const assets = [
   ...(hostedDemo ? ["/demo/"] : ["/", "/index.html"]),
@@ -33,6 +33,8 @@ const assets = [
   "/D.svg",
   "/E.svg",
   "/imports.js",
+  "/bank.js",
+  "/drafts.js",
   "/capture.js",
   "/inbox.js",
   "/inbox-example.js",

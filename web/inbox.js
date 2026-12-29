@@ -1,3 +1,5 @@
+import { draftStore } from "./drafts.js";
+import { bankRows, maxCsv } from "./bank.js";
 import { allocation, group, settle, settlementFor } from "./engine.js";
 import { rateInput } from "./rate-input.js";
 import { suggestCategory, showSuggestion } from "./categories.js";
@@ -25,13 +27,161 @@ const recorded = (draft, books) =>
   findPosted(draft, books).some((match) => match.exact);
 const visible = (rows) => rows.filter((d) => !d.dismissed);
 
-export function createInbox({ books, getBook, onSave, openManual, escape }) {
+export async function createInbox({
+  inboxKey,
+  books,
+  getBook,
+  onSave,
+  openManual,
+  escape,
+}) {
   const dialog = document.querySelector("#inbox");
   const open = document.querySelector("#open-inbox");
   const $ = (selector) => dialog.querySelector(selector);
   const all = (selector) => [...dialog.querySelectorAll(selector)];
   const personal = { queue: [], books };
   const pendingPhotos = new Set();
+  let storage,
+    enabled = false,
+    saving = Promise.resolve(),
+    pending = 0,
+    failure = "";
+  try {
+    if (!inboxKey) throw Error();
+    storage = await draftStore(inboxKey);
+    if (storage.saved) {
+      const { queue, photos } = storage.saved;
+      if (
+        !Array.isArray(queue) ||
+        !Array.isArray(photos) ||
+        queue.length + photos.length > 100
+      )
+        throw Error();
+      storage.saved = undefined;
+      personal.queue = queue;
+      photos.forEach((job) => pendingPhotos.add(job));
+      enabled = true;
+    }
+  } catch {
+    failure = "Device storage unavailable. New drafts are temporary.";
+  }
+  function storageStatus() {
+    const status = $("#draft-status");
+    if (status)
+      status.textContent =
+        failure ||
+        (pending
+          ? "Saving inbox…"
+          : enabled
+            ? "Saved on this device"
+            : "Temporary · Reloading clears drafts");
+    if (failure) open.title = failure;
+  }
+  function persist(erase = false) {
+    if (!enabled && !erase) return;
+    const snapshot = erase
+      ? null
+      : {
+          queue: personal.queue.map((d) => ({ ...d })),
+          photos: [...pendingPhotos].map((job) => ({ ...job })),
+        };
+    pending++;
+    storageStatus();
+    saving = saving
+      .then(async () => {
+        if (!failure) await storage.write(snapshot);
+      })
+      .catch(() => {
+        failure =
+          "Could not save the inbox. Keep this tab open. Check storage space or changes in another tab.";
+        if ($("#remember")) $("#remember").disabled = true;
+        open.title = failure;
+        badge();
+      })
+      .finally(() => {
+        pending--;
+        storageStatus();
+      });
+  }
+  window.addEventListener("beforeunload", (event) => {
+    if (pending) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  function csv() {
+    view(
+      "Import bank CSV",
+      `<small>Use a fictional UTF-8 file with up to 100 transactions and 256 KB. The file stays in this browser.</small>
+      <details><summary>Supported columns</summary><p>Date, Description and Amount, or separate Debit and Credit. Optional Currency, Reference and Status. Use posted or pending. Without status, verify each charge. Commas, semicolons and tabs are supported.</p><p>Spanish example</p><code>Fecha;Descripción;Importe;Moneda<br>2026-05-12;Café;-4,50;EUR</code></details>
+      <label>Statement<input type="file" id="csv-file" accept=".csv,text/csv"></label>
+      <label>Spending in Amount<select id="csv-direction"><option value="">Choose for signed amounts</option><option value="negative">Negative · −12.50 is spending</option><option value="positive">Positive · 12.50 is spending</option></select></label>
+      <small>Separate Debit and Credit columns always use debit for spending.</small>
+      <label>Date format<select id="csv-order"><option value="iso">Year-month-day</option><option value="dmy">Day/month/year</option><option value="mdy">Month/day/year</option></select></label>
+      <label>Currency if missing<select id="csv-currency"><option value="">Require a currency in every row</option>${currencyOptions()}</select></label>
+      <label>Account nickname<input id="csv-scope" maxlength="32" placeholder="Default" autocomplete="off"></label>
+      <small>Reuse the nickname for overlapping statements. Never enter a card number.</small>
+      <p id="csv-error" role="alert"></p><section id="csv-preview"></section>`,
+      '<button id="csv-back">Back</button><button id="csv-read" class="primary">Preview</button><button id="csv-add" class="primary" hidden>Add drafts</button>',
+    );
+    const preview = $("#csv-preview"),
+      error = $("#csv-error"),
+      read = $("#csv-read"),
+      add = $("#csv-add");
+    let rows,
+      version = 0;
+    $(".inbox-body").oninput = () => {
+      version++;
+      rows = null;
+      preview.replaceChildren();
+      error.textContent = "";
+      read.hidden = false;
+      add.hidden = true;
+    };
+    $("#csv-back").onclick = () => list();
+    read.onclick = async () => {
+      const file = $("#csv-file").files[0],
+        token = ++version;
+      try {
+        if (!file || file.size > maxCsv)
+          throw Error("Choose a CSV up to 256 KB.");
+        const bytes = await file.arrayBuffer();
+        if (token !== version || !read.isConnected || !dialog.open) return;
+        rows = bankRows(
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+          {
+            direction: $("#csv-direction").value,
+            order: $("#csv-order").value,
+            currency: $("#csv-currency").value,
+            scope: $("#csv-scope").value.trim() || "Card 1",
+          },
+        );
+        checkCapacity(rows.length);
+        error.textContent = "";
+        preview.innerHTML =
+          `<h3>${rows.length} transactions</h3><small>Verify signs, dates and currencies. Skip transfers when reviewing. Nothing posts automatically.</small>` +
+          rows
+            .map(
+              (d) =>
+                `<p>${escape(d.label)} · ${d.date}<br><strong>${d.amount < 0 ? "Credit" : "Spending"} · ${money(Math.abs(d.amount), d.currency)}</strong> · ${d.status}</p>`,
+            )
+            .join("");
+        read.hidden = true;
+        add.hidden = false;
+        preview.scrollIntoView({ block: "start" });
+      } catch (err) {
+        error.textContent = err.message;
+        error.scrollIntoView({ block: "nearest" });
+      }
+    };
+    add.onclick = () => {
+      if (!rows || add.hidden) return;
+      personal.queue.push(...rows);
+      persist();
+      list(rows.length + " bank drafts added. Nothing posted.");
+    };
+  }
+
   let batch = personal,
     disposeUpload,
     disposeRate,
@@ -40,7 +190,9 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     const count =
       pendingPhotos.size +
       visible(personal.queue).filter((d) => !recorded(d, books)).length;
-    open.textContent = count ? "AI inbox (" + count + ")" : "AI inbox";
+    open.textContent =
+      (count ? "AI inbox (" + count + ")" : "AI inbox") +
+      (failure ? " · Storage issue" : "");
   }
   function cleanup() {
     disposeRate?.();
@@ -69,6 +221,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     batch = personal;
     badge();
   };
+  badge();
   open.onclick = () => list();
 
   function list(message = "", posted = false) {
@@ -87,7 +240,10 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       <div class="inbox-highlight"><strong>Offline replay · Fictional dinner</strong>
       <small>Try linking the $54 receipt to the posted charge. Pick Me as payer and keep the packed lunch for yourself. Closing ends this practice session.</small>
       ${entries.map((e) => `<p>${escape(e.label)} · ${money(e.amount, e.currency)} recorded once · My share ${money(allocation(3, e)[0], e.currency)}</p>`).join("")}</div>`
-      : `<small>Review before posting. Use fictional details only. Drafts and their images stay in this tab until you clear them or reload.</small>`;
+      : `<small>Review before posting. Use fictional details only.</small>
+        <label class="verify"><input type="checkbox" id="remember" ${enabled ? "checked" : ""} ${failure ? "disabled" : ""}>Keep drafts and photos on this device</label>
+        <small>Unencrypted, even after sign-out. Use a private browser profile. Turning this off removes the saved inbox and keeps this tab open.</small>
+        <small role="status" id="draft-status"></small>`;
     view(
       sample ? "Practice inbox" : "AI inbox",
       `
@@ -111,7 +267,8 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
                 : "Card";
           return `${i === waiting.length ? "<h3>Already recorded · " + copies.length + "</h3><small>These copies cannot be posted again.</small>" : ""}<button class="draft" data-review="${i}">
           <span><b>${escape(d.label || "Unknown merchant")}</b>
-          <small>${d.amount < 0 && !d.items ? "Credit" : kind} · ${escape(ref(d))}</small>
+          <small>${d.amount < 0 && !d.items ? "Credit" : escape(kind)} · ${escape(ref(d))}</small>
+          ${d.corrections ? "<small>Corrections saved · Review before posting</small>" : ""}
           <small class="flags">${warnings.join(" · ")}</small></span>
           <strong>${escape(d.currency || "?")} ${decimal(d.amount)} ›</strong></button>`;
         })
@@ -136,6 +293,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           : `
        <div class="inbox-choices">
        <button id="start-import" class="primary">Add documents</button>
+       <button id="bank-import">Import bank CSV</button>
        <button id="practice">Try a sample</button></div>
        <small>Choose up to 10 receipt photos or import an assistant’s response. The sample replays three fictional images offline.</small>
        ${queue.length || photos.length ? '<button id="empty-inbox">Clear all drafts</button>' : ""}`
@@ -148,6 +306,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     if (skipped.length)
       $("#restore-drafts").onclick = () => {
         skipped.forEach((d) => (d.dismissed = false));
+        if (!sample) persist();
         list();
       };
     if (sample) {
@@ -157,6 +316,12 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       };
       return;
     }
+    storageStatus();
+    $("#remember").onchange = (e) => {
+      enabled = e.target.checked;
+      persist(!enabled);
+    };
+    $("#bank-import").onclick = csv;
     $("#practice").onclick = () => {
       const table = {
         ...group("Example dinner", ["Me", "Guest 1", "Guest 2"]),
@@ -176,6 +341,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       (el, i) =>
         (el.onclick = () => {
           pendingPhotos.delete(photos[i]);
+          persist();
           list();
         }),
     );
@@ -190,6 +356,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         $("#clear-all").onclick = () => {
           personal.queue = [];
           pendingPhotos.clear();
+          persist();
           list();
         };
       };
@@ -210,6 +377,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       problem: "Reading stopped before this photo finished.",
     }));
     for (const job of jobs) pendingPhotos.add(job);
+    persist();
     view(
       "Reading receipts",
       `<p id="batch-status" role="status"></p>
@@ -254,6 +422,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           clearTimeout(timer);
         }
         $("#batch-progress").value = i + 1;
+        persist();
       }
       finish();
     }
@@ -281,6 +450,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         checkCapacity(rows.length - (replaces ? 1 : 0));
         if (replaces) pendingPhotos.delete(retryJob);
         personal.queue.push(...rows);
+        persist();
         if (direct) review(rows[0]);
         else
           list(
@@ -336,7 +506,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       <label>Description<input id="description" value="${escape(source.label)}" maxlength="120"></label>
       ${editing ? "" : `<label>Reference (optional)<input id="source-ref" maxlength="48" autocomplete="off" spellcheck="false" value="${escape(source.ref ?? "")}"><small>Compare with the original. Check letters like O against digits like 0.</small></label>`}
       <div class="inbox-pair">
-        <label>Date<input type="date" id="transaction-date" value="${source.date ?? ""}"></label>
+        <label>Date<input type="date" id="transaction-date" value="${escape(source.date ?? "")}"></label>
         <label>Category<select id="category">${categoryOptions(targets[0], editing?.category, { create: !sample })}</select></label>
         <label>Total (positive)<input inputmode="decimal" id="total" value="${decimal(Math.abs(source.amount))}"></label>
         <label>Currency<select id="currency" ${source.currency ? "disabled" : ""}>${source.currency ? "" : opt("", "Check currency")}${currencyOptions(source.currency)}</select></label>
@@ -353,6 +523,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       <button id="new-line">Add item</button><p id="item-balance" role="status"></p>`
           : ""
       }
+      ${enabled && !sample && !editing && !failure ? '<button id="save-corrections">Save corrections for later</button><small>Saves description, reference, date, amounts, currency, existing category and item text. Recheck the destination, splits and approvals when you return.</small>' : ""}
       <div id="shares" aria-live="polite"></div><div id="matches"></div>
       ${source.file ? '<label class="verify"><input id="checked-photo" type="checkbox">I checked the amounts and details against the photo.</label>' : ""}`;
     view(
@@ -360,7 +531,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       `
       <div class="review-grid">
         <div class="evidence">
-          <div class="tag">${info}</div>
+          <div class="tag">${escape(info)}</div>
           <h3>${escape(source.label || "Missing merchant")}</h3>
           <b>${escape(source.amountText)} · <span id="review-currency">${escape(source.currency || "Unknown currency")}</span></b>
           ${source.chosenCurrency ? "<small>You chose this currency. Check it against the original.</small>" : ""}
@@ -374,7 +545,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           ${source.zeroItems ? `<small>Zero amounts excluded from the split and journal</small>${source.zeroItems.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}` : ""}
           ${source.file || sample ? '<div class="original-frame"><img id="original" alt="Fictional document for comparison"></div><button id="zoom-doc">Enlarge</button>' : source.items && !editing ? `<details><summary>Extracted lines</summary>${source.items.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}</details>` : ""}
           ${source.file && !blocked ? '<button id="jump-details">Check details ↓</button>' : ""}
-          ${notes.length ? `<p><b>Possible overlap</b></p>${notes.map((d) => `<small>${d.items ? "Receipt" : d.status === "pending" ? "Pending · excluded" : d.status} · ${escape(ref(d))} · ${escape(d.amountText)}</small>`).join("")}` : ""}
+          ${notes.length ? `<p><b>Possible overlap</b></p>${notes.map((d) => `<small>${d.items ? "Receipt" : d.status === "pending" ? "Pending · excluded" : escape(d.status)} · ${escape(ref(d))} · ${escape(d.amountText)}</small>`).join("")}` : ""}
           ${source.items && notes.some((d) => d.status === "posted") ? "<small>Complete the details and split to see matching card charges you can link below.</small>" : ""}
           ${receipts
             .map(
@@ -411,6 +582,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     if (!editing)
       $("#dismiss").onclick = () => {
         source.dismissed = true;
+        if (!sample) persist();
         list("Skipped. You can restore skipped drafts here.");
       };
     all("[data-switch]").forEach(
@@ -655,7 +827,47 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         }
       }
     }
-    assign(source.items?.map((i) => ({ ...i, amount: decimal(i.amount) })));
+    // Never carry over a payer, exchange quote, duplicate choice or approval.
+    const fields = [
+      "description",
+      "source-ref",
+      "transaction-date",
+      "total",
+      "category",
+      "currency",
+    ];
+    if (source.corrections) {
+      for (const id of fields) {
+        const input = $("#" + id);
+        const value = source.corrections[id];
+        if (
+          !input.disabled &&
+          typeof value === "string" &&
+          (!input.options ||
+            [...input.options].some((option) => option.value === value))
+        )
+          input.value = value;
+      }
+    }
+    assign(
+      source.corrections?.lines ??
+        source.items?.map((i) => ({ ...i, amount: decimal(i.amount) })),
+    );
+    if ($("#save-corrections"))
+      $("#save-corrections").onclick = () => {
+        const values = Object.fromEntries(
+          fields.map((id) => [id, $("#" + id).value]),
+        );
+        if (!values.category) delete values.category;
+        if (source.items)
+          values.lines = readLines().map(({ label, amount }) => ({
+            label,
+            amount,
+          }));
+        source.corrections = values;
+        persist();
+        list("Corrections kept with this draft. Nothing posted.");
+      };
     $(".review-grid").oninput = update;
     if (source.items)
       $("#new-line").onclick = () => {
@@ -685,6 +897,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         book.entries.push(entry);
         batch.queue = queue.filter((row) => row !== source && row !== link);
       }
+      if (!sample && !editing) persist();
       const warning = sample ? "" : onSave(book, entry);
       if (editing) dialog.close();
       else

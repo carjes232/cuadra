@@ -170,7 +170,7 @@ $("#storage").onclick = () => {
     removeCopy ? "Delete saved copy?" : "Save on this device?",
     removeCopy
       ? "Delete Cuadra’s saved journal and stop saving? The open journal stays in this tab until you reload."
-      : "Save your journal and all future edits here. The data is unencrypted and anyone using this browser profile can read it. The example, screenshots and unfinished drafts stay out of storage. Use fictional data only.",
+      : "Save your journal and all future edits here. The data is unencrypted and anyone using this browser profile can read it. The example stays temporary. Inbox storage is a separate option. Use fictional data only.",
     removeCopy ? "Delete saved copy" : "Enable saving",
     () => {
       if (removeCopy) {
@@ -1155,7 +1155,8 @@ function render() {
     .querySelectorAll("[data-remove]")
     .forEach((b, i) => (b.onclick = () => remove(list[i], i, review)));
 }
-const inbox = createInbox({
+const inbox = await createInbox({
+  inboxKey: account ? store.inboxKey : "demo",
   books,
   getBook: () => g,
   openManual: (file) => edit(undefined, undefined, false, file),

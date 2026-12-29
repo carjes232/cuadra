@@ -1,3 +1,4 @@
+import { removeInbox } from "./drafts.js";
 import { restore, journalVersion } from "./journal.js";
 const $ = (s) => document.querySelector(s);
 export async function openAccount() {
@@ -270,6 +271,10 @@ export async function openAccount() {
         remove ? { password: $("#delete-pass").value } : {},
       );
       if (response.ok || (!remove && response.status === 401)) {
+        if (remove)
+          await removeInbox(data.inboxKey).catch(() =>
+            alert("Account deleted. Clear site data to remove local drafts."),
+          );
         blocked = true;
         state.dirtyOverride = false;
         channel.postMessage("signed-out");
@@ -285,6 +290,7 @@ export async function openAccount() {
   }
   const state = {
     books,
+    inboxKey: data.inboxKey,
     enabled: true,
     message: "",
     get dirty() {

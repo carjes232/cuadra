@@ -47,6 +47,8 @@ export function accounts(
       plan TEXT NOT NULL DEFAULT 'free');
     CREATE TABLE IF NOT EXISTS google_users (
       subject TEXT PRIMARY KEY, owner INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS inbox_ids(
+      owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, namespace TEXT UNIQUE NOT NULL);
     CREATE TABLE IF NOT EXISTS recovery (
       owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (
@@ -201,9 +203,12 @@ export function accounts(
         .get(sub);
       if (action === "delete") {
         if (linked?.owner !== current.owner) fail(403);
+        const inboxKey = db
+          .prepare("SELECT namespace FROM inbox_ids WHERE owner=?")
+          .get(current.owner)?.namespace;
         db.prepare("DELETE FROM users WHERE id=?").run(current.owner);
         set(res, "");
-        return send({ ok: true });
+        return send({ ok: true, inboxKey });
       }
       if (action === "link") {
         if (
@@ -336,7 +341,13 @@ export function accounts(
       const hasPassword = !!db
         .prepare("SELECT salt FROM users WHERE id=?")
         .get(owner).salt;
+      db.prepare(
+        "INSERT OR IGNORE INTO inbox_ids(owner,namespace) VALUES(?,?)",
+      ).run(owner, token());
       return send({
+        inboxKey: db
+          .prepare("SELECT namespace FROM inbox_ids WHERE owner=?")
+          .get(owner).namespace,
         name,
         plan,
         guard,

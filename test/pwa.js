@@ -36,6 +36,8 @@ const allowed = new Set([
   "/D.svg",
   "/E.svg",
   "/imports.js",
+  "/bank.js",
+  "/drafts.js",
   "/capture.js",
   "/inbox.js",
   "/inbox-example.js",

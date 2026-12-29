@@ -362,3 +362,19 @@
   display: block;
   margin: 6px 0 12px;
 }
+
+#draft-status {
+  color: #165940;
+  font-weight: 600;
+}
+#csv-preview p {
+  border-bottom: 1px solid #ced8cc;
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+#csv-error {
+  color: #924215;
+}
+#inbox code {
+  overflow-wrap: anywhere;
+}
