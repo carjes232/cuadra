@@ -1,5 +1,12 @@
 # Changes
 
+## 0.14.0
+
+- Hosted accounts can preview and replace a journal from an export, check session counts and sign out other sessions.
+- Password users can generate a single-use recovery code under Account. Set it up before losing access. Changing a password invalidates the code and signs out all sessions.
+- Added a preview privacy notice, automated checks and optional encrypted SQLite snapshots. Operators must configure and test backups separately. Restores exclude sessions and recovery codes.
+- Existing hosted databases gain a recovery table at startup. The browser journal format is unchanged.
+
 ## 0.13.1
 
 - Open the Google account chooser directly from the sign-in page when enabled. Privacy and linking instructions are available below the form. Confirmation screens remain for linking and deleting accounts.

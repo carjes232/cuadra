@@ -82,14 +82,41 @@ For a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/netwo
 
 - `PORT` defaults to 4174. `CUADRA_ORIGIN` defaults to the matching HTTP loopback URL.
 - Registration starts open. Set `CUADRA_SIGNUP=closed` to keep existing logins and the demo while refusing new registrations. Restart after the initial users register.
-- Password account usernames are case insensitive, 3–32 ASCII letters, digits, hyphens or underscores. Passwords require 15–128 characters. Keep them in a password manager. There is no password reset by email.
+- Password account usernames are case insensitive, 3–32 ASCII letters, digits, hyphens or underscores. Passwords require 15–128 characters. Keep them in a password manager. Generate a one-time code under **Account → Recovery code**. Save it privately with the username. Use **Use a recovery code** on the sign-in page, then create a new code. There is no email reset. Google-only accounts use their provider for recovery.
 - Under **Account**, export the current journal as unencrypted JSON, change your password to revoke all sessions or delete your account and journal from the live database. **Sign out** ends the current session. Sessions expire after seven days. Other open pages may still display data already loaded.
 - Each account owns one journal including its groups. Group participants are labels, independent of logins. There is no shared editing, payment collection or paid plan. The server assigns the free plan on creation.
 - Signed-in changes require a network connection. The server accepts a journal request of up to 1 MiB and checks the saved revision. If another device saved first, export unsaved edits before refreshing. There is no automatic merge or JSON reimport. The demo keeps optional browser saves separate and caches only its public shell and assets.
 - Passwords use salted scrypt verifiers. Session tokens are random and stored as digests. Journal data is readable by the operator. Use fictional data during evaluation. Restrict file access, use disk encryption and decide how to protect and expire backups before taking real data.
-- For a consistent backup, stop the process cleanly and back up the database with any SQLite sidecar files together. Test restores separately on a private machine. A restore may bring back deleted records and unexpired sessions. Invalidate restored sessions before reopening access.
+- Use **Account → Signed-in sessions** to sign out other sessions. A revoked client can still display already loaded information until it reloads. Close shared browsers.
 - When distributing reader assets, include their licenses and notices. Set `CUADRA_NOTICES` to a reviewed public plain-text notices file to link it from the sign-in page. This file is public.
 
 ## Verify a change
 
 Run `npm test` and `npm run test:hosted` with Chromium installed per the [development instructions](README.md#develop). The hosted checks use disposable databases and invented accounts. Confirm that your HTTPS URL opens the sign-in page, a second browser sees a saved entry only with the same account, and the demo still works offline. A browser with the previous root demo cached may need to reopen the site twice while its old worker retires.
+
+## Optional encrypted database snapshots
+
+Use Python 3.11+ with SQLite serialization and the [age](https://age-encryption.org/) command-line tools on Linux. Run `python3 ops/test_backup.py` with synthetic data first. The test deliberately damages one archive and expects a decryption error. This tool is for small databases that fit in memory with multiple copies. Use a dedicated, private directory outside the checkout and web root. Protect swap and disable core dumps.
+
+Generate the key once on a private recovery machine. Keep the identity offline and give the backup host only the public recipient file. Losing the identity makes archives unrecoverable.
+
+```sh
+umask 077
+age-keygen -o backup.key
+age-keygen -y backup.key > backup.pub
+```
+
+On the host, substitute the live database, backup directory and public recipient paths. Schedule this command daily and monitor failures. It uses SQLite's online backup API, clears sessions and recovery codes in memory, checks integrity and encrypts before publishing. Each successful run keeps the latest seven matching snapshots. A failed schedule can leave old files longer. Copy encrypted archives to separate storage for protection against host loss.
+
+```sh
+python3 ops/backup.py backup journal.sqlite backups backup.pub
+```
+
+On a private recovery machine, use the archive path printed above. Verify decrypts and checks in memory. Restore creates a new, unencrypted database and refuses an existing destination. Only accept archives from a trusted source. Encryption alone does not identify who created them.
+
+```sh
+python3 ops/backup.py verify archive.sqlite.age backup.key
+python3 ops/backup.py restore archive.sqlite.age backup.key restored.sqlite
+```
+
+Test in isolation. Before reopening access, stop the service, preserve the current database and sidecars, reconcile deletions, older passwords and linked identities, and point the service at the new file. Require affected users to renew recovery codes. Restored backups can reverse account changes. Publish your retention policy and explain any changes to the preview notice at `/privacy`.

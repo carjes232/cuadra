@@ -47,6 +47,8 @@ export function accounts(
       plan TEXT NOT NULL DEFAULT 'free');
     CREATE TABLE IF NOT EXISTS google_users (
       subject TEXT PRIMARY KEY, owner INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS recovery (
+      owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (
       hash TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       guard TEXT NOT NULL, expires INTEGER NOT NULL);
@@ -88,6 +90,30 @@ export function accounts(
       });
     } finally {
       busy--;
+    }
+  }
+  function replacePassword(owner, previous, salt, verifier, hash) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (
+        hash &&
+        !db
+          .prepare("DELETE FROM recovery WHERE owner=? AND code_hash=?")
+          .run(owner, hash).changes
+      )
+        fail(403);
+      db.prepare("DELETE FROM recovery WHERE owner=?").run(owner);
+      if (
+        !db
+          .prepare("UPDATE users SET salt=?,verifier=? WHERE id=? AND salt=?")
+          .run(salt, verifier, owner, previous).changes
+      )
+        fail(409);
+      db.prepare("DELETE FROM sessions WHERE owner=?").run(owner);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
     }
   }
   function session(req) {
@@ -219,9 +245,14 @@ export function accounts(
     }
     if (
       !passwords &&
-      ["/api/login", "/api/signup", "/api/password", "/api/delete"].includes(
-        path,
-      )
+      [
+        "/api/login",
+        "/api/signup",
+        "/api/password",
+        "/api/delete",
+        "/api/recovery-code",
+        "/api/recover",
+      ].includes(path)
     )
       fail(404);
     if (write && ["/api/signup", "/api/login"].includes(path)) {
@@ -264,6 +295,35 @@ export function accounts(
         fail(401);
       return signIn(id);
     }
+    if (write && path === "/api/recover") {
+      limit("recover:" + ip, 10);
+      const { name, code, next } = await read(req, 2048);
+      if (
+        typeof name !== "string" ||
+        typeof code !== "string" ||
+        typeof next !== "string" ||
+        next.length < 15 ||
+        next.length > 128 ||
+        !next.trim()
+      )
+        fail(400);
+      const hash = digest(code.trim());
+      const user = db
+        .prepare(
+          "SELECT id,salt FROM users JOIN recovery ON owner=id WHERE name=? AND code_hash=? AND salt<>''",
+        )
+        .get(name.trim().toLowerCase(), hash);
+      if (!user) fail(403);
+      const salt = token();
+      replacePassword(
+        user.id,
+        user.salt,
+        salt,
+        await password(next, salt),
+        hash,
+      );
+      return send({ ok: true });
+    }
     if (!current) fail(401);
     const { owner, name, plan, guard } = current;
     if (!write && path === "/api/journal") {
@@ -282,6 +342,11 @@ export function accounts(
         guard,
         google: !!google,
         linked,
+        sessions: db
+          .prepare(
+            "SELECT count(*) AS n FROM sessions WHERE owner=? AND expires>?",
+          )
+          .get(owner, Date.now()).n,
         password: passwords && hasPassword,
         ...row,
       });
@@ -289,12 +354,23 @@ export function accounts(
     if (!write) fail(404);
     // A tab opened before another login must never write into that new session.
     if (req.headers["x-journal-session"] !== guard) fail(403);
+    if (path === "/api/revoke") {
+      db.prepare("DELETE FROM sessions WHERE owner=? AND hash<>?").run(
+        owner,
+        current.hash,
+      );
+      return send({ ok: true });
+    }
     if (path === "/api/logout") {
       db.prepare("DELETE FROM sessions WHERE hash=?").run(current.hash);
       set(res, "");
       return send({ ok: true });
     }
-    if (path === "/api/delete" || path === "/api/password") {
+    if (
+      path === "/api/recovery-code" ||
+      path === "/api/delete" ||
+      path === "/api/password"
+    ) {
       limit("delete:" + ip, 10);
       const { password: pass, next } = await read(req, 2048);
       if (typeof pass !== "string" || pass.length > 128) fail(400);
@@ -308,6 +384,13 @@ export function accounts(
       )
         fail(403);
       if (session(req)?.guard !== guard) fail(401);
+      if (path === "/api/recovery-code") {
+        const code = token();
+        db.prepare(
+          "INSERT OR REPLACE INTO recovery(owner,code_hash) VALUES(?,?)",
+        ).run(owner, digest(code));
+        return send({ code });
+      }
       if (path === "/api/password") {
         if (
           typeof next !== "string" ||
@@ -320,22 +403,7 @@ export function accounts(
         const salt = token(),
           verifier = await password(next, salt);
         if (session(req)?.guard !== guard) fail(401);
-        db.exec("BEGIN IMMEDIATE");
-        try {
-          if (
-            !db
-              .prepare(
-                "UPDATE users SET salt=?,verifier=? WHERE id=? AND salt=?",
-              )
-              .run(salt, verifier, owner, u.salt).changes
-          )
-            fail(409);
-          db.prepare("DELETE FROM sessions WHERE owner=?").run(owner);
-          db.exec("COMMIT");
-        } catch (error) {
-          db.exec("ROLLBACK");
-          throw error;
-        }
+        replacePassword(owner, u.salt, salt, verifier);
       } else db.prepare("DELETE FROM users WHERE id=?").run(owner);
       set(res, "");
       return send({ ok: true });

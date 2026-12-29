@@ -8,7 +8,7 @@
 
 ![Cuadra. I paid $90. I spent $30. A dinner for three leaves each guest with a $30 share.](docs/images/cuadra.png)
 
-**Use fictional details only.** This is a developer preview. In the demo, your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. Signed-in journals save to the host and are readable by its operator. There is no password recovery. [Read about privacy and upgrades](#offline-use-and-local-saving).
+**Use fictional details only.** This is a developer preview. In the demo, your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. Signed-in journals save to the host and are readable by its operator. For password recovery, generate a one-use code in **Account** before losing access. There is no email reset. [Read about privacy and upgrades](#offline-use-and-local-saving).
 
 **Self-hosting options** · Choose passwords, Google sign-in, both, or a demo without accounts. [Configure sign-in](HOSTING.md#choose-sign-in-options). Google sign-in stays hidden until configured.
 
@@ -199,7 +199,7 @@ Repayments stay attached to the people involved when wallets change. A later ref
 
 Wait for **Ready offline** at the bottom of the page. Open the same address in the same browser profile after disconnecting. Where available, use **Install Cuadra**, your browser’s Install option or **Add to Home Screen**. A phone’s loopback address points to the phone itself. The supplied server is for the same device only. Keep it private. The shortcut `/#add` opens a blank draft without accepting any transaction data in the URL.
 
-**Save on device** stores your personal journal, schedules, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. There is no backup service.
+**Save on device** stores your personal journal, schedules, budgets, custom categories, groups and repayment history in this browser and automatically saves subsequent edits. **Saved locally → Delete saved copy** turns saving off and deletes that copy. The current tab stays open in memory until you reload. Avoid simultaneous edits across tabs. Clearing browser data can erase the journal and offline assets. The local demo has no backup service. Signed-in users can choose **Account → Export journal** to download an unencrypted JSON copy. To replace all personal and shared entries, open **Account → Restore journal**, review the counts and confirm. Export your current journal first.
 
 **Before upgrading**, close older tabs. Cuadra reads journal formats 1–6. Formats 1 and 2 open in USD, including existing budgets. Later formats keep their currencies, travel rates, repayments, custom categories, schedules and limits where available. Existing purchases never create schedules automatically. Opening a journal leaves the original data untouched until a save. **The next save writes format 7. Builds before 0.11.0 cannot read it.** If the older app still appears, let the update download, close all Cuadra tabs and reopen the app.
 
