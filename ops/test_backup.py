@@ -25,7 +25,7 @@ class Snapshots(unittest.TestCase):
                 """)
                 first = backup(source, root, pub)
                 restore(first, key)
-                live.executescript("CREATE TABLE recovery(owner INTEGER); INSERT INTO recovery VALUES(1);")
+                live.executescript("CREATE TABLE invitations(owner INTEGER); INSERT INTO invitations VALUES(1); CREATE TABLE recovery(owner INTEGER); INSERT INTO recovery VALUES(1);")
                 for _ in range(7):
                     archive = backup(source, root, pub)
                 self.assertFalse(first.exists())
@@ -35,7 +35,7 @@ class Snapshots(unittest.TestCase):
                 self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
                 with closing(sqlite3.connect(dest)) as copy:
                     self.assertEqual(copy.execute("SELECT * FROM users").fetchall(), [(1, "synthetic journal", 2)])
-                    for table in ("sessions", "recovery"):
+                    for table in ("sessions", "recovery", "invitations"):
                         self.assertEqual(copy.execute("SELECT * FROM " + table).fetchall(), [])
                         self.assertEqual(live.execute("SELECT * FROM " + table).fetchall(), [(1,)])
                 with self.assertRaises(FileExistsError):

@@ -17,6 +17,8 @@ def clean(db):
     db.execute("DELETE FROM sessions")
     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery'").fetchone():
         db.execute("DELETE FROM recovery")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invitations'").fetchone():
+        db.execute("DELETE FROM invitations")
     db.commit()
     db.execute("VACUUM")
     if db.execute("PRAGMA quick_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():

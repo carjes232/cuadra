@@ -1,0 +1,64 @@
+#groups-panel {
+  width: min(96%, 580px);
+  overflow-wrap: anywhere;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid #ced8cc;
+  padding-right: 10px;
+}
+.group-body {
+  padding: 16px;
+}
+.group-body form {
+  gap: 12px;
+  max-height: none;
+}
+.group-body small {
+  display: block;
+  margin: 6px 0;
+}
+.group-body fieldset {
+  min-width: 0;
+}
+.group-body input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+}
+.group-card,
+.group-row {
+  display: block;
+  border-radius: 12px;
+  background: #eef5eb;
+  padding: 14px;
+  margin: 12px 0;
+}
+.group-row {
+  width: 100%;
+  text-align: left;
+}
+.group-card strong {
+  font-size: 22px;
+  display: block;
+}
+.group-card p {
+  margin: 5px 0;
+}
+.group-body details {
+  margin-top: 24px;
+}
+#group-error {
+  color: #913d18;
+  font-weight: bold;
+}
+#group-error:empty {
+  display: none;
+}
+#shared {
+  border: 1px solid #92b7ac;
+}

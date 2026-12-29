@@ -1,3 +1,4 @@
+import { sharedGroups } from "./groups.js";
 import { syncDrafts } from "../web/sync.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, timingSafeEqual, scrypt } from "node:crypto";
@@ -72,6 +73,7 @@ export function accounts(
   if (!google) db.exec("DELETE FROM sessions WHERE method='google'");
   const rates = new Map();
   let busy = 0;
+  const groups = sharedGroups(db);
   function limit(key, max) {
     const window = Math.floor(Date.now() / 600000);
     if (rates.get(key)?.window !== window) {
@@ -372,6 +374,13 @@ export function accounts(
     if (!write) fail(404);
     // A tab opened before another login must never write into that new session.
     if (req.headers["x-journal-session"] !== guard) fail(403);
+    if (path === "/api/groups") {
+      limit("groups:" + owner, 300);
+      const body = await read(req, 8192);
+      if (session(req)?.guard !== guard) fail(401);
+      if (body.action === "request") limit("join:" + owner, 25);
+      return send(groups(owner, body));
+    }
     if (path === "/api/revoke") {
       db.prepare("DELETE FROM sessions WHERE owner=? AND hash<>?").run(
         owner,

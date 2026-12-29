@@ -1,6 +1,6 @@
 # Proposal for private invitations
 
-This is a proposed interaction for hosted accounts. Current group participants are local labels. Account inbox sync is private to one account.
+This is a proposal for individual expenses. [Shared groups](shared-groups.md) already support collaborative purchases. Private group participants remain local labels. Account inbox sync is private to one account.
 
 ## Share a dinner
 

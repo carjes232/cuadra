@@ -23,6 +23,11 @@ self.addEventListener("activate", e=>e.waitUntil((async()=>{
  await self.registration.unregister();
 })()));`;
 const accountPage = page
+  .replace(
+    "</header>",
+    '<button id="shared">Shared groups</button></header><link rel="stylesheet" href="/shared.css">',
+  )
+  .replace('id="new">New group', 'id="new">New private group')
   .replace("<html ", "<html data-account ")
   .replace(/<link rel="manifest"[^>]*>/, "")
   .replace(
@@ -205,6 +210,15 @@ export function hosted({
       }
       if (!["GET", "HEAD"].includes(req.method))
         return res.writeHead(405).end();
+      if (auth && path === "/shared.js") return send(js, read("shared.js"));
+      if (auth && path === "/shared.css")
+        return send("text/css", read("shared.css"));
+      if (auth && path === "/join")
+        return send(
+          html,
+          '<!doctype html><html lang="en"><meta charset="utf-8"><title>Cuadra · Invitation</title><p>Opening invitation…</p><script type="module" src="/join.js"></script></html>',
+        );
+      if (auth && path === "/join.js") return send(js, read("join.js"));
       if (auth && path === "/privacy") return send(html, read("privacy.html"));
       if (auth && passwords && path === "/recover")
         return send(html, read("recover.html"));

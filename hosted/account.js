@@ -1,3 +1,4 @@
+import { setupSharing } from "./shared.js";
 import { syncDrafts } from "./sync.js";
 import { removeInbox } from "./drafts.js";
 import { restore, journalVersion } from "./journal.js";
@@ -127,7 +128,7 @@ export async function openAccount() {
  <p>Free preview · Refresh to see edits from another device. Your journal is stored on the server. The operator can read it. Avoid sensitive data.</p>
  <button id="download">Export journal</button>
  <details id="import-settings"><summary>Restore journal</summary>
- <p>Export first to keep a copy. Restoring replaces all your groups and personal entries. Only open a Cuadra JSON export you trust.</p>
+ <p>Export first to keep a copy. Restoring replaces private groups and personal entries. Shared groups are unaffected. Only open a Cuadra JSON export you trust.</p>
  <label>Journal file<input type="file" accept=".json,application/json" id="import-file"></label>
  <p id="preview-import" aria-live="polite"></p><button id="replace-journal" disabled>Replace journal</button></details>
  <details><summary>Signed-in sessions</summary><p id="sessions"></p><button id="revoke">Sign out other sessions</button></details>
@@ -141,7 +142,7 @@ export async function openAccount() {
  <label>New password · 15–128 characters<input id="next" type="password" autocomplete="new-password" maxlength="128"></label>
  <button id="change-pass">Update and sign out everywhere</button></details>
  <details id="delete-settings"><summary>Delete account</summary>
- <p>This permanently removes your account and journal from the live database and signs out all devices.</p>
+ <p>This permanently deletes shared groups you own and removes your account and journal from the live database and signs out all devices.</p>
  <label>Confirm password<input id="delete-pass" type="password" autocomplete="current-password" maxlength="128"></label>
  <button id="erase">Permanently delete account</button></details>
  <p><a href="/privacy" target="_blank" rel="noopener">Privacy and use</a></p>
@@ -285,7 +286,9 @@ export async function openAccount() {
       return;
     if (
       remove &&
-      !confirm("Permanently delete your account and all saved expenses?")
+      !confirm(
+        "Delete your account, journal and groups you own? Past expenses in other groups remain.",
+      )
     )
       return;
     try {
@@ -407,7 +410,7 @@ export async function openAccount() {
     if (!data.password) {
       $("#dismiss").insertAdjacentHTML(
         "beforebegin",
-        '<button id="remove-google">Delete account with Google</button>',
+        '<button id="remove-google">Delete account with Google</button><small>Deleting your account also deletes shared groups you own. Past expenses in other groups remain.</small>',
       );
       $("#remove-google").onclick = () => manageGoogle("delete");
     }
@@ -422,5 +425,6 @@ export async function openAccount() {
   $("#connecting").remove();
   $("#workspace").hidden = false;
   $("#reset").hidden = true;
+  setupSharing(post, name);
   return state;
 }

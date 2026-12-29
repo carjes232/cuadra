@@ -374,3 +374,69 @@ test("Synced drafts are owner-only, bounded and consumed with the journal revisi
   await api("journal", 200, { ...body, revision: 2, inbox: null }, a);
   assert.equal((await api("journal", 200, null, a)).inbox, null);
 });
+
+test("Shared groups isolate private data, require consent and preserve historical splits", async (t) => {
+  const { api } = await start(t);
+  const register = (name) => api("signup", 200, { name, password: password() });
+  const a = await register("private_a"),
+    b = await register("private_b"),
+    c = await register("private_c");
+  const call = (who, action, data = {}, status = 200) =>
+    api("groups", status, { action, ...data }, who);
+  const { space } = await call(a, "create", {
+    title: "Outing",
+    currency: "EUR",
+    alias: "First",
+  });
+  const view = (who) => call(who, "view", { space });
+  await call({ ...b, guard: a.guard }, "view", { space }, 403);
+  await call(b, "view", { space }, 404);
+  const revoked = await call(a, "invite", { space });
+  await call(a, "revoke", { space, invite: revoked.invite });
+  await call(b, "request", { token: revoked.token, alias: "Guest" }, 404);
+  const { invite, token } = await call(a, "invite", { space });
+  await call(a, "request", { token, alias: "Owner" }, 409);
+  const { code } = await call(b, "request", { token, alias: "Second" });
+  await call(c, "request", { token, alias: "Third" }, 404);
+  await call(b, "view", { space }, 404);
+  assert.doesNotMatch(JSON.stringify(await call(b, "list")), /Outing/);
+  await call(a, "approve", { space, invite, code: "wrong" }, 400);
+  await call(a, "approve", { space, invite, code });
+  const g = await view(b);
+  assert.equal(g.members.length, 2);
+  assert.doesNotMatch(
+    JSON.stringify(g),
+    /private_|journal|inbox|account|guard/,
+  );
+  await call(b, "invite", { space }, 403);
+  await call(b, "delete", { space }, 403);
+  const base = {
+    space,
+    amount: "10,01",
+    date: "2026-01-31",
+    label: "Meal",
+    payer: g.me,
+    participants: g.members.map((m) => m.id),
+    id: crypto.randomUUID(),
+  };
+  await call(b, "add", { ...base, participants: [g.me, g.me] }, 400);
+  await call(b, "add", { ...base, payer: -1 }, 400);
+  await call(b, "add", base);
+  await call(b, "add", base, 409);
+  await call(a, "undo", { space, id: base.id }, 404);
+  await Promise.all(
+    [a, b].map((who) => call(who, "add", { ...base, id: crypto.randomUUID() })),
+  );
+  const results = await view(a);
+  assert.equal(results.total, 3003);
+  assert.equal(results.transfers[0].amount, 1503);
+  await call(b, "undo", { space, id: base.id });
+  await call(a, "remove", { space, member: g.me });
+  await call(b, "view", { space }, 404);
+  await call(b, "add", { ...base, id: crypto.randomUUID() }, 404);
+  await call(a, "add", { ...base, id: crypto.randomUUID() }, 400);
+  assert.equal((await view(a)).total, 2002);
+  assert.equal((await api("journal", 200, null, a)).journal, a.journal);
+  await call(a, "delete", { space });
+  await call(a, "view", { space }, 404);
+});

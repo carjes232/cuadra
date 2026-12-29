@@ -16,6 +16,12 @@ Google sign-in is optional. When enabled, the sign-in page and Google link and d
 
 The browser storage and offline behavior below describe the standalone app and demo. The signed-in app saves confirmed journal changes to its server. Original files stay outside the account database. Optional [account inbox sync](INBOX.md#sync-across-devices) stores unconfirmed structured drafts and saved corrections with the same access and backup considerations as the journal. The server rebuilds draft fields through import validation. Journal and inbox changes commit under one account revision. Session guards prevent a stale tab from writing after an account switch.
 
+## Shared groups
+
+Invitations use one-time random tokens in URL fragments. The browser keeps the token in tab storage through sign-in. Only a digest is stored on the server. A signed-in request consumes the invitation. The owner must verify the displayed code independently and approve before the requester can read or add expenses. Treat the link as private. An unintended recipient could consume it and request access. Use a new invitation if this happens.
+
+All shared group operations require a session, matching origin and session guard. The host can read group records. Membership is checked for every group read and write. Group responses omit personal journal data and login names. Revocation cannot erase previously viewed or copied details. Review restored memberships before reopening an older database backup.
+
 ## Local access
 
 The static server binds to IPv4 loopback and serves an allowlist. It has no login. Other local processes can request those assets. Do not forward the port. Browser extensions, autofill, history or device monitoring may still retain information. There is no application analytics. Daily exchange rates are optional.

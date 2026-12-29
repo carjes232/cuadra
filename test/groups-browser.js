@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { chromium } from "playwright";
+import { hosted } from "../hosted/server.js";
+const server = hosted({ file: ":memory:", origin: "http://127.0.0.1" });
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const origin = "http://127.0.0.1:" + server.address().port;
+const password = randomBytes(18).toString("hex");
+let browser;
+try {
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || undefined,
+  });
+  const errors = [];
+  async function signup(url) {
+    const p = await browser.newPage({ viewport: { width: 360, height: 760 } });
+    p.setDefaultTimeout(8000);
+    p.on("pageerror", (e) => errors.push(e.name));
+    await p.goto(url);
+    if (url !== origin) await p.waitForSelector("#invite-note");
+    await p.click("#switch");
+    await p.fill("[name=name]", "demo_" + randomBytes(6).toString("hex"));
+    await p.fill("[name=password]", password);
+    await p.click("button[type=submit]");
+    await p.waitForSelector("#shared");
+    return p;
+  }
+  const submit = (p) => p.click("#groups-panel form .primary");
+  const alias = (p, name) => p.fill("#groups-panel [name=alias]", name);
+  const a = await signup(origin);
+  await a.click("#shared");
+  await a.click("#group-create");
+  await a.fill("#groups-panel [name=title]", "Island weekend");
+  await alias(a, "Host");
+  await a.selectOption("#groups-panel [name=currency]", "EUR");
+  await submit(a);
+  await a.click("#group-invite");
+  const url = await a.inputValue("#group-url");
+  assert.ok(url.startsWith(origin + "/join#"));
+  const b = await signup(url);
+  await alias(b, "Guest");
+  await submit(b);
+  await b.waitForSelector("[data-withdraw]");
+  assert.doesNotMatch(await b.innerText("#groups-panel"), /Island weekend/);
+  await a.click("#group-refresh");
+  a.once("dialog", (d) => d.accept());
+  await a.click("[data-approve]");
+  await a.waitForSelector("[data-remove]", { state: "attached" });
+  await b.click("#group-refresh");
+  await b.click("[data-space]");
+  async function add(p, title, amount) {
+    await p.click("#group-add");
+    await p.fill("#groups-panel [name=label]", title);
+    await p.fill("#groups-panel [name=amount]", amount);
+    await submit(p);
+    await p.waitForSelector("#group-add");
+    assert.ok((await p.innerText("#groups-panel")).includes(title));
+  }
+  await add(a, "Dinner", "50");
+  await add(b, "Taxi", "20");
+  await a.click("#group-refresh");
+  await a.getByText(/Guest → Host · EUR 15.00/).waitFor();
+  for (const p of [a, b]) {
+    assert.match(await p.innerText("#groups-panel"), /EUR 70.00/);
+    assert.ok(
+      await p.evaluate(
+        () =>
+          document.querySelector("#groups-panel").scrollWidth <=
+          document.querySelector("#groups-panel").clientWidth,
+      ),
+    );
+  }
+  await a.click("#groups-panel summary");
+  a.once("dialog", (d) => d.accept());
+  await a.click("[data-remove]");
+  await a.getByText(/Guest .left./).waitFor();
+  await b.click("#group-refresh");
+  await b.waitForSelector("#group-error:not(:empty)");
+  await a.click("#groups-panel summary");
+  a.once("dialog", (d) => d.accept());
+  await a.click("#group-exit");
+  await a.waitForSelector("#group-create");
+  for (const p of [a, b]) {
+    await p.click("#group-close");
+    assert.equal(await p.innerText("#spent"), "$0.00");
+    await p.click("#storage");
+    await p.click("#delete-settings summary");
+    await p.fill("#delete-pass", password);
+    p.once("dialog", (d) => d.accept());
+    await p.click("#erase");
+    await p.waitForURL(origin + "/");
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "Two accounts, invitation signup, approval, shared expenses, settlement, removal and cleanup passed.",
+  );
+} finally {
+  await browser?.close();
+  server.close();
+}
