@@ -153,7 +153,7 @@ export function hosted({
     .replace("data-signup", signup ? "data-signup" : "data-closed")
     .replace(
       "<!--licenses-->",
-      notices ? '<a href="/notices.txt">Licenses</a>' : "",
+      notices ? ' · <a href="/notices.txt">Licenses</a>' : "",
     );
   const server = createServer(async (req, res) => {
     const path = req.url.split("?")[0];

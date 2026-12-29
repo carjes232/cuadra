@@ -123,6 +123,12 @@ try {
     await $(".line-amount").evaluateAll((nodes) => nodes.map((i) => i.value)),
     ["31.20", "8.95", "-2.50", "3.11", "5.00"],
   );
+  assert.match(await $("#item-balance").innerText(), /Matches total/);
+  await $("#total").fill("46.76");
+  assert.match(await $("#item-balance").innerText(), /1.00 below/);
+  await $("#total").fill("44.76");
+  assert.match(await $("#item-balance").innerText(), /1.00 above/);
+  await $("#total").fill("45.76");
   assert.ok(await $("#post").isDisabled());
   await click("#zoom-doc");
   await fits();
@@ -133,7 +139,7 @@ try {
   assert.ok(await $("#checked-photo").isChecked());
   assert.equal(await saved(), empty);
   await click("#post");
-  await click("#inbox-close");
+  await click("#view-journal");
   assert.equal(await $("#spent").innerText(), "$45.76");
   const posted = await saved();
   assert.doesNotMatch(
@@ -174,6 +180,52 @@ try {
   await click("#manual");
   await $("#receipt img").waitFor();
   await click("#cancel");
+  assert.equal(await saved(), posted);
+  // A misread total is repairable without submitting the photo or rerunning OCR.
+  await click("#open-inbox");
+  await click("#start-import");
+  const damaged = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 900, 480);
+    ctx.fillStyle = "black";
+    ctx.font = "40px monospace";
+    ["TEST CAFE", "USD", "2026-05-18", "Tea 3.00", "TOTAL ???"].forEach(
+      (line, i) => ctx.fillText(line, 60, 75 + i * 72),
+    );
+    return canvas.toDataURL().split(",")[1];
+  });
+  await $("#scan-file").setInputFiles({
+    name: "blur.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(damaged, "base64"),
+  });
+  await click("#read-receipt");
+  await $("#transcript").waitFor({ timeout: 30000 });
+  await fits();
+  assert.match(await $("#transcript").inputValue(), /Tea/i);
+  await $("#transcript").fill("TEST CAFE\nEUR\nTea 3.00\nTOTAL 3.00");
+  await click("#retry-text");
+  assert.match(await $("#import-error").innerText(), /currency/);
+  await $("#transcript").fill("TEST CAFE\n2026-05-18\nTea 3.00\nTOTAL 3.00");
+  await click("#retry-text");
+  assert.equal(await $("#currency").inputValue(), "USD");
+  assert.equal(await $("#total").inputValue(), "3.00");
+  await $("#transaction-date").fill("");
+  await click("#post-help button");
+  assert.ok(
+    await $("#transaction-date").evaluate(
+      (el) => el === document.activeElement,
+    ),
+  );
+  await $("#transaction-date").fill("2026-05-18");
+  assert.ok(await $("#post").isDisabled());
+  await click("#checked-photo");
+  assert.ok(await $("#post").isEnabled());
+  await click("#inbox-close");
   assert.equal(await saved(), posted);
   // A new journal can assign the same sample photo item by item in a group.
   await page.evaluate((key) => localStorage.removeItem(key), storageKey);

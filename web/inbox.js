@@ -4,7 +4,7 @@ import { suggestCategory, showSuggestion } from "./categories.js";
 import { personalBook } from "./journal.js";
 import { keepCategory } from "./category-list.js";
 import { categoryOptions, newCategoryField } from "./html.js";
-import { currencyOptions, decimal, money, supported } from "./money.js";
+import { cents, currencyOptions, decimal, money, supported } from "./money.js";
 import { startUpload, uploadPanel, uploadActions } from "./upload.js";
 import { example } from "./inbox-example.js";
 import {
@@ -13,11 +13,14 @@ import {
   parseImport,
   related,
   resolveReview,
+  signedCents,
   reviewPlan,
 } from "./imports.js";
 
 const ref = (source) =>
   [source.ref || "No reference", source.time].filter(Boolean).join(" · ");
+const recorded = (draft, books) =>
+  findPosted(draft, books).some((match) => match.exact);
 const visible = (rows) => rows.filter((d) => !d.dismissed);
 
 export function createInbox({ books, getBook, onSave, openManual, escape }) {
@@ -31,7 +34,9 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     disposeRate,
     previewURL;
   function badge() {
-    const count = visible(personal.queue).length;
+    const count = visible(personal.queue).filter(
+      (d) => !recorded(d, books),
+    ).length;
     open.textContent = count ? "AI inbox (" + count + ")" : "AI inbox";
   }
   function cleanup() {
@@ -63,9 +68,13 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
   };
   open.onclick = () => list();
 
-  function list(message = "") {
+  function list(message = "", posted = false) {
     const { queue, books: targets } = batch;
-    const rows = visible(queue);
+    const waiting = [],
+      copies = [];
+    for (const draft of visible(queue))
+      (recorded(draft, targets) ? copies : waiting).push(draft);
+    const rows = waiting.concat(copies);
     const sample = batch !== personal;
     const skipped = queue.filter((d) => d.dismissed);
     const entries = sample ? targets[1].entries : [];
@@ -80,7 +89,8 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       `
       ${intro}
       ${message ? `<p role="status" class="inbox-highlight">${escape(message)}</p>` : ""}
-      ${rows.length ? `<h3>To review · ${rows.length}</h3>` : ""}
+      ${posted && !sample ? '<button id="view-journal">View journal</button>' : ""}
+      ${waiting.length ? `<h3>To review · ${waiting.length}</h3>` : ""}
       ${rows
         .map((d, i) => {
           const stored = findPosted(d, targets);
@@ -95,7 +105,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
               : d.status === "pending"
                 ? "Card hold"
                 : "Card";
-          return `<button class="draft" data-review="${i}">
+          return `${i === waiting.length ? "<h3>Already recorded · " + copies.length + "</h3><small>These copies cannot be posted again.</small>" : ""}<button class="draft" data-review="${i}">
           <span><b>${escape(d.label || "Unknown merchant")}</b>
           <small>${d.amount < 0 && !d.items ? "Credit" : kind} · ${escape(ref(d))}</small>
           <small class="flags">${warnings.join(" · ")}</small></span>
@@ -116,6 +126,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     `,
       sample ? '<button id="end-practice">End practice</button>' : "",
     );
+    if ($("#view-journal")) $("#view-journal").onclick = () => dialog.close();
     all(".draft").forEach((el, i) => (el.onclick = () => review(rows[i])));
     if (skipped.length)
       $("#restore-drafts").onclick = () => {
@@ -188,7 +199,9 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
     const sample = batch !== personal;
     const { queue, books: targets } = batch;
     if (sample) book = targets[1];
-    const remaining = editing ? [] : visible(queue);
+    const remaining = editing
+      ? []
+      : visible(queue).filter((d) => !recorded(d, targets));
     const already = findPosted(source, targets, editing).find((r) => r.exact);
     const blocked =
       source.status === "pending"
@@ -239,7 +252,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       ${
         source.items
           ? `<h3 id="lines-title">Receipt items</h3><small>Use a minus sign for discounts. Check each amount against the original.</small><div id="lines"></div>
-      <button id="new-line">Add item</button>`
+      <button id="new-line">Add item</button><p id="item-balance" role="status"></p>`
           : ""
       }
       <div id="shares" aria-live="polite"></div><div id="matches"></div>
@@ -251,19 +264,20 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
         <div class="evidence">
           <div class="tag">${info}</div>
           <h3>${escape(source.label || "Missing merchant")}</h3>
-          <b>${escape(source.amountText)} · ${escape(source.currency || "Unknown currency")}</b>
+          <b>${escape(source.amountText)} · <span id="review-currency">${escape(source.currency || "Unknown currency")}</span></b>
           ${source.chosenCurrency ? "<small>You chose this currency. Check it against the original.</small>" : ""}
           <small>${escape(source.dateText || "No date")} · ${escape(ref(source))}</small>
-          <small>${source.scope === "Card 1" ? "Default duplicate check" : escape(source.scope)} · ${source.items ? "Receipt" : source.status}</small>
-          ${!sample && !editing ? "<small>Confirming keeps the account nickname and reference with the entry.</small>" : ""}
+          ${source.scope !== "Card 1" ? `<small>Account · ${escape(source.scope)}</small>` : ""}
+          ${!sample && !editing && document.documentElement.hasAttribute("data-account") ? "<small>Confirmed details, including the reference and account nickname, save to the server. Photos stay in this browser.</small>" : ""}
           ${editing?.origins.length === 2 ? `<small>Linked card · ${escape(editing.origins[1].scope)} · ${escape(editing.origins[1].ref || "No reference")}</small>` : ""}
-          ${!editing ? `<small class="flags">${holds(source).join(" · ")}</small>` : ""}
+          ${!editing ? `<small id="review-flags" class="flags">${holds(source).join(" · ")}</small>` : ""}
           ${source.skippedLines ? '<small class="flags">Some lines could not be read. Check every item against the photo.</small>' : ""}
           ${!editing && !source.ref ? '<small class="flags">No reference to check for repeats. Compare with your journal before posting.</small>' : ""}
           ${source.zeroItems ? `<small>Zero amounts excluded from the split and journal</small>${source.zeroItems.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}` : ""}
           ${source.file || sample ? '<div class="original-frame"><img id="original" alt="Fictional document for comparison"></div><button id="zoom-doc">Enlarge</button>' : source.items && !editing ? `<details><summary>Extracted lines</summary>${source.items.map((i) => `<small>${escape(i.label)} · ${escape(i.amountText)}</small>`).join("")}</details>` : ""}
           ${source.file && !blocked ? '<button id="jump-details">Check details ↓</button>' : ""}
           ${notes.length ? `<p><b>Possible overlap</b></p>${notes.map((d) => `<small>${d.items ? "Receipt" : d.status === "pending" ? "Pending · excluded" : d.status} · ${escape(ref(d))} · ${escape(d.amountText)}</small>`).join("")}` : ""}
+          ${source.items && notes.some((d) => d.status === "posted") ? "<small>Complete the details and split to see matching card charges you can link below.</small>" : ""}
           ${receipts
             .map(
               (d, i) =>
@@ -385,6 +399,33 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       };
       return reviewPlan(source, fields, book, targets, remaining, editing);
     }
+    function showBalance() {
+      const balance = $("#item-balance");
+      if (!balance) return;
+      const currency = $("#currency").value;
+      const display = (n) => (currency ? money(n, currency) : decimal(n));
+      balance.className = "flags";
+      try {
+        const total = cents($("#total").value, currency);
+        const sum = readLines().reduce(
+          (n, row) => n + signedCents(row.amount, currency),
+          0,
+        );
+        const diff = total - sum;
+        if (!diff) balance.className = "inbox-highlight";
+        balance.textContent =
+          "Items · " +
+          display(sum) +
+          (diff
+            ? " · " +
+              display(Math.abs(diff)) +
+              (diff > 0 ? " below" : " above") +
+              " the total. Check taxes, tips and discounts."
+            : " · Matches total");
+      } catch {
+        balance.textContent = "Check the total and each item amount.";
+      }
+    }
     function update(event) {
       if (event?.target.id === "target") {
         const lines = readLines().map(({ label, amount }) => ({
@@ -420,6 +461,21 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
       const preview = $("#shares"),
         decisions = $("#matches");
       $("#post").disabled = true;
+      showBalance();
+      if (!source.currency)
+        $("#review-currency").textContent =
+          $("#currency").value || "Unknown currency";
+      if ($("#review-flags")) {
+        const revised = {
+          amount: source.amount,
+          label: $("#description").value.trim(),
+          date: $("#transaction-date").value,
+          currency: $("#currency").value,
+          status: $("#final-charge")?.checked ? "posted" : source.status,
+        };
+
+        $("#review-flags").textContent = holds(revised).join(" · ");
+      }
       if (source.items) $("#new-line").disabled = all(".line").length >= 50;
       const checked = $("#checked-photo");
       // A category is a personal label, independent of the photo and matching.
@@ -461,16 +517,44 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           $("#post").disabled = false;
       } catch (err) {
         preview.className = "flags";
-        preview.textContent = err.message;
+        preview.textContent =
+          $("#item-balance")?.classList.contains("flags") &&
+          err.message.startsWith("Items differ")
+            ? ""
+            : err.message;
       }
       if ($("#post-help")) {
-        $("#post-help").hidden = !$("#post").disabled;
-        $("#post-help").textContent =
-          preview.className === "flags"
-            ? preview.textContent
-            : $("#choice") && !$("#choice").value
-              ? "Check the possible duplicate before posting."
-              : "Check the photo and tick the box before posting.";
+        const help = $("#post-help");
+        help.hidden = !$("#post").disabled;
+        help.textContent =
+          preview.className === "flags" ? preview.textContent : "";
+        const actions = [
+          ["#currency", "Choose the currency"],
+          ["#transaction-date", "Check the date"],
+          ["#description", "Add a description"],
+          ["#payer", "Choose a payer"],
+          ["#choice", "Check the possible duplicate"],
+        ];
+        const missing = actions.find(([id]) => $(id)?.value.trim() === "");
+        const mismatch = $("#item-balance")?.classList.contains("flags");
+        const action =
+          missing ??
+          (mismatch
+            ? ["#total", "Check items and total"]
+            : preview.className === "flags"
+              ? null
+              : ["#checked-photo", "Check the photo and tick the box"]);
+        if (action && !help.hidden) {
+          const target = $(action[0]);
+          const jump = document.createElement("button");
+          jump.type = "button";
+          jump.textContent = action[1] + " ↓";
+          jump.onclick = () => {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "center" });
+          };
+          help.replaceChildren(jump);
+        }
       }
     }
     assign(source.items?.map((i) => ({ ...i, amount: decimal(i.amount) })));
@@ -515,6 +599,7 @@ export function createInbox({ books, getBook, onSave, openManual, escape }) {
           ]
             .filter(Boolean)
             .join(" "),
+          true,
         );
     };
     update();

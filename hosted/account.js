@@ -97,6 +97,7 @@ export async function openAccount() {
     }
   }
   const panel = document.createElement("dialog");
+  panel.id = "account-panel";
   panel.setAttribute("aria-label", "Account settings");
   panel.innerHTML = `<h2>Account</h2><p></p>
  <p>Free preview · Refresh to see edits from another device. Your journal is stored on the server. The operator can read it. Avoid sensitive data.</p>

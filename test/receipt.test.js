@@ -125,3 +125,32 @@ test("unreadable, oversized, multi-receipt, mixed currency and statement inputs 
   ])
     assert.throws(() => parseReceipt(s));
 });
+
+test("Transcription repair keeps known currency and excludes blocked documents", () => {
+  assert.throws(
+    () => parseReceipt("EUR\nTea 3,00\nTOTAL ???"),
+    (e) => e.repair?.printed === "EUR",
+  );
+  for (const text of [
+    "Bank statement",
+    "USD EUR",
+    "JPY",
+    "Tea 3.00\nTotal 3.00\nTotal 3.00",
+    "",
+  ]) {
+    assert.throws(
+      () => parseReceipt(text),
+      (e) => !e.repair,
+    );
+  }
+});
+
+test("A Spanish merchant can include a fictional name without being a disclaimer", () => {
+  const draft = parseReceipt(
+    "DOCUMENTO FICTICIO\nSUPERMERCADO FICTICIO S.L.\n29/12/2026\nTicket PRUEBA-0042\nCafe con leche 2,50 EUR\nMenu del dia 12,75 EUR\nPan integral 1,20 EUR\nTOTAL 16,45 EUR",
+  );
+  assert.equal(draft.label, "SUPERMERCADO FICTICIO S.L.");
+  assert.equal(draft.amount, 1645);
+  assert.equal(draft.currency, "EUR");
+  assert.equal(draft.date, "2026-12-29");
+});

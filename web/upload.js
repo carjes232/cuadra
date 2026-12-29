@@ -31,6 +31,11 @@ export const uploadPanel = `
   </div>
   <p id="reading" role="status"></p>
   <p id="import-error" role="alert"></p>
+  <section id="repair" class="inbox-highlight" hidden>
+    <label>Correct the scanned text<textarea id="transcript" rows="7" maxlength="24000" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></label>
+    <small>Compare with the photo. Keep one item and price per line, followed by the printed total, such as TOTAL 12.50. Leave out payment details. Only confirmed entries are saved.</small>
+    <button id="retry-text">Review corrected text</button>
+  </section>
   <details id="account-options"><summary>Account for duplicate checks</summary>
     <label>Account nickname (optional)<input id="scope" maxlength="32" placeholder="Default" autocomplete="off"></label>
     <small>Keep the same nickname for overlapping images. A blank uses the default matching group, previously called Card 1. Never enter a card number.</small>
@@ -66,12 +71,22 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     submit = $("#import");
   const response = $("#response"),
     picker = $("#response-file");
+  const repair = $("#repair"),
+    transcript = $("#transcript"),
+    retry = $("#retry-text");
+  let printed;
+  function clearText() {
+    repair.hidden = true;
+    transcript.value = "";
+    printed = null;
+  }
   let image,
     url,
     active,
     selection = 0;
   function clear() {
     selection++;
+    clearText();
     image = null;
     preview.hidden = true;
     $("#photo-preview img").removeAttribute("src");
@@ -82,7 +97,12 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   function controls() {
     scan.disabled = ocr.disabled = !image || !!active;
     enter.hidden = !image;
-    photo.disabled = enter.disabled = submit.disabled = !!active;
+    retry.disabled =
+      transcript.disabled =
+      photo.disabled =
+      enter.disabled =
+      submit.disabled =
+        !!active;
     $("#scope").disabled =
       language.disabled =
       currency.disabled =
@@ -187,6 +207,27 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     if (picker.files.length) response.value = "";
   };
 
+  retry.onclick = () => {
+    if (active || !image || repair.hidden) return;
+    try {
+      const scope = $("#scope").value.trim() || "Card 1";
+      if (printed && currency.value && printed !== currency.value)
+        throw Error(
+          "The photo shows " + printed + ". Check the currency choice.",
+        );
+      const draft = parseReceipt(
+        transcript.value,
+        scope,
+        printed || currency.value,
+      );
+      if (printed) delete draft.chosenCurrency;
+      draft.file = image;
+      draft.via = "Corrected receipt text";
+      deliver([draft], true);
+    } catch (err) {
+      showError(err.message);
+    }
+  };
   async function read(mode) {
     if (active) return;
     const controller = (active = new AbortController());
@@ -202,7 +243,21 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
       let drafts;
       if (mode === "receipt") {
         const text = await readImage(image, signal, language.value);
-        drafts = [parseReceipt(text, scope, currency.value)];
+        signal.throwIfAborted();
+        clearText();
+        try {
+          drafts = [parseReceipt(text, scope, currency.value)];
+        } catch (err) {
+          if (err.repair) {
+            printed = err.repair.printed;
+            transcript.value = text;
+            repair.hidden = false;
+            throw Error(
+              "Check the scanned items and printed total below, or try a clearer photo.",
+            );
+          }
+          throw err;
+        }
       } else if (mode === "model") {
         drafts = parseImport(await extract(image, signal), scope);
       } else {

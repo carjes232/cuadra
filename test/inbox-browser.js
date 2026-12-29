@@ -98,7 +98,12 @@ try {
   assert.equal(await $("#transaction-date").inputValue(), "");
   await fill("#transaction-date", "2026-06-07");
   await select("#currency", "USD");
-  assert.match(await content("#shares"), /1\.00/);
+  assert.match(await content("#item-balance"), /1\.00/);
+  assert.equal(await content("#review-currency"), "USD");
+  assert.doesNotMatch(
+    await content("#review-flags"),
+    /Check date|Check currency/,
+  );
   assert.ok(await $("#post").isDisabled());
   await click("#inbox-close");
   assert.equal(await saved(), null);
@@ -154,6 +159,8 @@ try {
     buffer: Buffer.from(JSON.stringify(example)),
   });
   await click("#import");
+  assert.match(await content("#inbox"), /Already recorded · 2/);
+  assert.equal(await content("#open-inbox"), "AI inbox (3)");
   await draft("C41");
   assert.match(await content("#inbox"), /already in Dinner/);
   assert.equal(await $("#post").count(), 0);
