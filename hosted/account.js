@@ -1,3 +1,4 @@
+import { syncDrafts } from "./sync.js";
 import { removeInbox } from "./drafts.js";
 import { restore, journalVersion } from "./journal.js";
 const $ = (s) => document.querySelector(s);
@@ -18,12 +19,19 @@ export async function openAccount() {
     throw Error("Account unavailable");
   }
   const { name, guard, books } = data;
+  let inbox = data.inbox ?? null,
+    savedInbox = JSON.stringify(inbox),
+    invalidInbox = false;
   let revision = data.revision,
     saved = JSON.stringify({ version: journalVersion, books }),
     saving = false,
     problem = "",
     blocked = false;
   const snapshot = () => JSON.stringify({ version: journalVersion, books });
+  const changed = () =>
+    snapshot() !== saved ||
+    JSON.stringify(inbox) !== savedInbox ||
+    invalidInbox;
   const channel = new BroadcastChannel("cuadra-account");
   function leave() {
     document.body.replaceChildren();
@@ -64,31 +72,46 @@ export async function openAccount() {
         ? "Saving…"
         : "Saved to account";
     $("#logout").disabled = saving;
+    const status = $("#cloud-status");
+    if (status)
+      status.textContent =
+        problem ||
+        (saving
+          ? "Saving to account…"
+          : inbox === null
+            ? "Sync off"
+            : "Account inbox saved · Refresh other devices to update.");
   }
   async function save() {
-    if (saving || blocked) return;
+    if (saving || blocked || invalidInbox) return;
     problem = "";
     saving = true;
     display();
     try {
-      while (snapshot() !== saved) {
+      while (changed() && !invalidInbox) {
         const journal = snapshot();
-        const r = await post("journal", { revision, journal });
+        const nextInbox = JSON.stringify(inbox);
+        const r = await post("journal", {
+          revision,
+          journal,
+          ...(savedInbox !== nextInbox ? { inbox } : {}),
+        });
         if ([401, 403, 409].includes(r.status)) {
           conflict(
-            "This journal or session changed elsewhere. Export your edits from Account before reloading. The saved copy was not overwritten.",
+            "Account changed elsewhere. Your edits were not saved. Copy draft changes and export journal edits before reloading.",
           );
           return;
         }
         if (!r.ok) {
           problem =
             r.status === 413
-              ? "Journal too large. Export it from Account."
+              ? "Journal or inbox too large. Reduce drafts or export the journal."
               : "Save failed. Keep this tab open and retry.";
           return;
         }
         revision = (await r.json()).revision;
         saved = journal;
+        savedInbox = nextInbox;
       }
     } catch {
       problem = "Connection lost. Keep this tab open and retry saving.";
@@ -291,10 +314,26 @@ export async function openAccount() {
   const state = {
     books,
     inboxKey: data.inboxKey,
+    inbox,
+    get synchronizing() {
+      return saving || blocked;
+    },
+    setInbox(queue) {
+      try {
+        inbox = syncDrafts(queue);
+        invalidInbox = false;
+      } catch {
+        invalidInbox = true;
+        problem = "Invalid inbox edits. Check draft fields or disable sync.";
+        display();
+        return;
+      }
+      save();
+    },
     enabled: true,
     message: "",
     get dirty() {
-      return this.dirtyOverride ?? (saving || saved !== snapshot());
+      return this.dirtyOverride ?? (saving || changed());
     },
     save,
     display,

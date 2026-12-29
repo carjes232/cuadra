@@ -14,7 +14,7 @@ Signed-in journal writes require the configured origin, a valid session and a se
 
 Google sign-in is optional. When enabled, the sign-in page and Google link and deletion confirmations load Google Identity Services, even before a button click. Google receives browser requests on these pages. The journal and demo do not load the provider script. Cuadra verifies signed credentials against Google's signing keys, checks issuer, audience and time limits, and ties a one-use nonce to the browser and action for five minutes. The server stores the Google subject identifier. It does not retain the ID token, email address, name or photo. No journal or receipt is sent as part of sign-in. A Google-only account requires a fresh matching Google credential to delete the journal. Protect this integration like any third-party script running on your origin. See [sign-in options](HOSTING.md#choose-sign-in-options).
 
-The browser storage and offline behavior below describe the standalone app and demo. The signed-in app saves confirmed journal changes to its server. Receipt images and unconfirmed drafts stay outside the account database.
+The browser storage and offline behavior below describe the standalone app and demo. The signed-in app saves confirmed journal changes to its server. Original files stay outside the account database. Optional [account inbox sync](INBOX.md#sync-across-devices) stores unconfirmed structured drafts and saved corrections with the same access and backup considerations as the journal. The server rebuilds draft fields through import validation. Journal and inbox changes commit under one account revision. Session guards prevent a stale tab from writing after an account switch.
 
 ## Local access
 

@@ -174,6 +174,8 @@ Each expense keeps its own rate. A button offers the last recorded rate for the 
 
 ## Try the AI inbox
 
+To continue on another device, sign in and choose **AI inbox → Sync drafts across my devices**. The host stores extracted details and saved corrections, including skipped drafts. Photos stay local. Wait for the saved message, then reload on the other device. [Read about consent, conflict handling and limits](INBOX.md#sync-across-devices).
+
 Choose **Import bank CSV** in the inbox and try the [fictional statement](examples/bank.csv). Select negative spending, preview the amounts, then add drafts for review. See [supported columns and saving options](INBOX.md#bank-csv).
 
 Choose **AI inbox → Try a sample**. Open the $54 receipt, choose **Me** as payer and keep the packed lunch for yourself by unchecking both guests on that line. Link posted charge **C41**, then choose **Post in practice**. Your share is $26. The two guests owe $14 each. Closing the sample clears it.

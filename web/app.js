@@ -1156,6 +1156,7 @@ function render() {
     .forEach((b, i) => (b.onclick = () => remove(list[i], i, review)));
 }
 const inbox = await createInbox({
+  accountStore: account ? store : null,
   inboxKey: account ? store.inboxKey : "demo",
   books,
   getBook: () => g,

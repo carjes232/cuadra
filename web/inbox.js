@@ -29,6 +29,7 @@ const visible = (rows) => rows.filter((d) => !d.dismissed);
 
 export async function createInbox({
   inboxKey,
+  accountStore,
   books,
   getBook,
   onSave,
@@ -41,6 +42,9 @@ export async function createInbox({
   const all = (selector) => [...dialog.querySelectorAll(selector)];
   const personal = { queue: [], books };
   const pendingPhotos = new Set();
+  let cloud = Array.isArray(accountStore?.inbox);
+  if (cloud) personal.queue = accountStore.inbox;
+  let parked = false;
   let storage,
     enabled = false,
     saving = Promise.resolve(),
@@ -49,7 +53,8 @@ export async function createInbox({
   try {
     if (!inboxKey) throw Error();
     storage = await draftStore(inboxKey);
-    if (storage.saved) {
+    parked = !!(cloud && storage.saved);
+    if (storage.saved && !cloud) {
       const { queue, photos } = storage.saved;
       if (
         !Array.isArray(queue) ||
@@ -78,6 +83,10 @@ export async function createInbox({
     if (failure) open.title = failure;
   }
   function persist(erase = false) {
+    if (cloud) {
+      accountStore.setInbox(personal.queue);
+      return;
+    }
     if (!enabled && !erase) return;
     const snapshot = erase
       ? null
@@ -112,7 +121,7 @@ export async function createInbox({
   function csv() {
     view(
       "Import bank CSV",
-      `<small>Use a fictional UTF-8 file with up to 100 transactions and 256 KB. The file stays in this browser.</small>
+      `<small>Use a fictional UTF-8 file with up to 100 transactions and 256 KB. The file stays in this browser. ${cloud ? "Added draft rows sync to your account." : ""}</small>
       <details><summary>Supported columns</summary><p>Date, Description and Amount, or separate Debit and Credit. Optional Currency, Reference and Status. Use posted or pending. Without status, verify each charge. Commas, semicolons and tabs are supported.</p><p>Spanish example</p><code>Fecha;Descripción;Importe;Moneda<br>2026-05-12;Café;-4,50;EUR</code></details>
       <label>Statement<input type="file" id="csv-file" accept=".csv,text/csv"></label>
       <label>Spending in Amount<select id="csv-direction"><option value="">Choose for signed amounts</option><option value="negative">Negative · −12.50 is spending</option><option value="positive">Positive · 12.50 is spending</option></select></label>
@@ -241,9 +250,16 @@ export async function createInbox({
       <small>Try linking the $54 receipt to the posted charge. Pick Me as payer and keep the packed lunch for yourself. Closing ends this practice session.</small>
       ${entries.map((e) => `<p>${escape(e.label)} · ${money(e.amount, e.currency)} recorded once · My share ${money(allocation(3, e)[0], e.currency)}</p>`).join("")}</div>`
       : `<small>Review before posting. Use fictional details only.</small>
-        <label class="verify"><input type="checkbox" id="remember" ${enabled ? "checked" : ""} ${failure ? "disabled" : ""}>Keep drafts and photos on this device</label>
+        ${
+          accountStore
+            ? `<label class="verify"><input type="checkbox" id="cloud" ${cloud ? "checked" : ""}>Sync drafts across my devices</label>
+        <small>Sync sends current and future draft details and corrections to your account. The host can read them. Photos, failed scans and original files stay here. Reload to see changes from other devices.</small>
+        <small role="status" id="cloud-status"></small>${parked ? "<small>A separate saved inbox on this device is paused. Turn off sync and reload to return to it.</small>" : ""}`
+            : ""
+        }
+        <div ${cloud ? "hidden" : ""}><label class="verify"><input type="checkbox" id="remember" ${enabled ? "checked" : ""} ${failure ? "disabled" : ""}>Keep drafts and photos on this device</label>
         <small>Unencrypted, even after sign-out. Use a private browser profile. Turning this off removes the saved inbox and keeps this tab open.</small>
-        <small role="status" id="draft-status"></small>`;
+        <small role="status" id="draft-status"></small></div>`;
     view(
       sample ? "Practice inbox" : "AI inbox",
       `
@@ -317,6 +333,39 @@ export async function createInbox({
       return;
     }
     storageStatus();
+    if (accountStore) {
+      accountStore.display();
+      $("#cloud").onchange = (event) => {
+        const next = event.target.checked;
+        event.target.checked = cloud;
+        if (
+          accountStore.synchronizing ||
+          (!cloud && accountStore.dirty) ||
+          pending
+        ) {
+          $("#cloud-status").textContent =
+            "Wait for saving to finish or resolve unsaved changes first.";
+          return;
+        }
+        if (enabled) {
+          $("#cloud-status").textContent =
+            "Turn off device saving before syncing. Drafts stay open in this tab.";
+          return;
+        }
+        if (
+          !confirm(
+            next
+              ? "Send all current and future draft details to your account? The operator can read them. Original photos stay local and disappear on reload."
+              : "Delete the synced inbox for all your devices? Drafts in this tab stay open until reload.",
+          )
+        )
+          return;
+        cloud = next;
+        accountStore.setInbox(cloud ? personal.queue : null);
+        list();
+      };
+      if (parked) $("#remember").disabled = true;
+    }
     $("#remember").onchange = (e) => {
       enabled = e.target.checked;
       persist(!enabled);
@@ -432,7 +481,9 @@ export async function createInbox({
   function add(initial, retryJob) {
     view(
       retryJob ? "Retry photo" : "Upload receipt",
-      uploadPanel,
+      (cloud
+        ? "<small>Account sync is on. Extracted draft details save to your host.</small>"
+        : "") + uploadPanel,
       uploadActions,
     );
     disposeUpload = startUpload({
@@ -523,15 +574,16 @@ export async function createInbox({
       <button id="new-line">Add item</button><p id="item-balance" role="status"></p>`
           : ""
       }
-      ${enabled && !sample && !editing && !failure ? '<button id="save-corrections">Save corrections for later</button><small>Saves description, reference, date, amounts, currency, existing category and item text. Recheck the destination, splits and approvals when you return.</small>' : ""}
+      ${(enabled || cloud) && !sample && !editing && (cloud || !failure) ? '<button id="save-corrections">Save corrections for later</button><small>Saves description, reference, date, amounts, currency, existing category and item text. Recheck the destination, splits and approvals when you return.</small>' : ""}
       <div id="shares" aria-live="polite"></div><div id="matches"></div>
-      ${source.file ? '<label class="verify"><input id="checked-photo" type="checkbox">I checked the amounts and details against the photo.</label>' : ""}`;
+      ${source.file || source.checkOriginal ? '<label class="verify"><input id="checked-photo" type="checkbox">I checked the details against the original document.</label>' : ""}`;
     view(
       editing ? "Edit entry" : sample ? "Practice review" : "Review draft",
       `
       <div class="review-grid">
         <div class="evidence">
           <div class="tag">${escape(info)}</div>
+          ${source.checkOriginal && !source.file ? "<small class='flags'>Photo stayed on the original device. Compare with your original before posting.</small>" : ""}
           <h3>${escape(source.label || "Missing merchant")}</h3>
           <b>${escape(source.amountText)} · <span id="review-currency">${escape(source.currency || "Unknown currency")}</span></b>
           ${source.chosenCurrency ? "<small>You chose this currency. Check it against the original.</small>" : ""}

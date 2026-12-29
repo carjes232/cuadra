@@ -10,6 +10,16 @@ The inbox turns receipt photos or a set of card rows into drafts. Only a person 
 
 Use UTF-8 with a header and a comma, semicolon or tab separator. The limit is 256 KB and 100 transactions, subject to remaining inbox space. Quoted values can include commas. Extra columns are ignored. Use **Date**, **Description** and **Amount**, or replace Amount with **Debit** and **Credit** (positive values, only one nonzero per row). Examples of Spanish headers include Fecha, Descripción, Importe, Débito, Crédito, Moneda, Referencia and Estado. Currency, Reference and Status are optional. Use supported three-letter currencies or choose a fallback. Use posted or pending for status. Missing status requires manual verification. Unrecognized status, invalid dates and malformed rows stop the entire import.
 
+## Sync across devices
+
+Sign in to a hosted account and open **AI inbox → Sync drafts across my devices**. This option starts off. If you have local inbox saving on, turn that off first. Your drafts remain in the current tab. Confirm only if you want to send the current queue and future drafts to the host. The operator can read them. Use fictional data.
+
+- Wait for **Account inbox saved**, then reload the app on another device signed into the same account. Changes sync on save and load on refresh. This does not share anything with other users.
+- The synced inbox includes extracted receipt and statement details, references, nicknames, skipped drafts and explicitly saved corrections. Original photos and CSV files, scans waiting for retry, raw responses and approvals stay out. If a draft came from a photo, compare against the original before confirming. Keep the original available separately.
+- Account sync and local inbox saving are separate modes. If another device already had a saved local queue, it remains paused while sync is on. No automatic merging occurs. Turning sync off deletes the account inbox for all devices. Drafts stay in the current tab. After reload a paused local queue can reappear.
+- Save from one device at a time. The journal and inbox share a revision. Confirming a purchase saves the journal and removes consumed drafts together. A stale device cannot overwrite the newer version. Copy your unsaved corrections before reloading. Journal exports and imports exclude the inbox.
+- Up to 100 drafts and 768 KiB of structured inbox data can sync. Clear completed copies or skipped drafts if necessary. Turning sync off removes the live account copy. Host backups may retain older copies.
+
 ## Keep drafts on one device
 
 **Keep drafts and photos on this device** is off by default. It saves the inbox, including skipped drafts and photos waiting for retry, in unencrypted browser storage. It is separate from journal saving and exports. Anyone with access to this browser profile could read the data. Use fictional examples. Wait for **Saved on this device** before leaving. Sign back into the same account in this browser to resume. The demo has its own inbox.

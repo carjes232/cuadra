@@ -335,3 +335,42 @@ test("Recovery codes rotate, reset once and revoke only the owner's sessions", a
   await only.api("recovery-code", 404, {});
   assert.equal((await fetch(only.base + "/recover")).status, 404);
 });
+
+test("Synced drafts are owner-only, bounded and consumed with the journal revision", async (t) => {
+  const { api } = await start(t);
+  const a = await api("signup", 200, { name: "sync-a", password: password() });
+  const b = await api("signup", 200, { name: "sync-b", password: password() });
+  const draft = {
+    kind: "card",
+    label: "Store",
+    date: "2026-05-01",
+    dateText: "2026-05-01",
+    currency: "USD",
+    amount: 250,
+    amountText: "2.50",
+    scope: "Card 1",
+    status: "posted",
+    time: null,
+    ref: "row1",
+    dismissed: true,
+    approved: true,
+    file: "private",
+  };
+  const body = { revision: 0, journal: a.journal, inbox: [draft] };
+  await api("journal", 422, { ...body, inbox: [{ ...draft, amount: 99 }] }, a);
+  await api("journal", 422, { ...body, inbox: Array(101).fill(draft) }, a);
+  await api("journal", 403, body, { ...a, guard: b.guard });
+  await api("journal", 200, body, a);
+  assert.equal((await api("journal", 200, null, b)).inbox, null);
+  const result = await api("journal", 200, null, a);
+  assert.equal(result.inbox[0].dismissed, true);
+  assert.equal(result.inbox[0].checkOriginal, true);
+  assert.equal(result.inbox[0].file, undefined);
+  assert.equal(result.inbox[0].approved, undefined);
+  await api("journal", 409, { ...body, inbox: null }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox.length, 1);
+  await api("journal", 200, { revision: 1, journal: a.journal }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox.length, 1);
+  await api("journal", 200, { ...body, revision: 2, inbox: null }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox, null);
+});
