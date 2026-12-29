@@ -1235,3 +1235,14 @@ select#view-currency {
   margin: 1rem 0;
   cursor: pointer;
 }
+
+#account-panel {
+  padding: 0 18px 18px;
+  overflow-wrap: anywhere;
+}
+#account-panel h2 {
+  padding-inline: 0;
+}
+#account-panel a {
+  color: #165940;
+}

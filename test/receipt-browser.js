@@ -123,6 +123,12 @@ try {
     await $(".line-amount").evaluateAll((nodes) => nodes.map((i) => i.value)),
     ["31.20", "8.95", "-2.50", "3.11", "5.00"],
   );
+  assert.match(await $("#item-balance").innerText(), /Matches total/);
+  await $("#total").fill("46.76");
+  assert.match(await $("#item-balance").innerText(), /1.00 below/);
+  await $("#total").fill("44.76");
+  assert.match(await $("#item-balance").innerText(), /1.00 above/);
+  await $("#total").fill("45.76");
   assert.ok(await $("#post").isDisabled());
   await click("#zoom-doc");
   await fits();
@@ -133,7 +139,7 @@ try {
   assert.ok(await $("#checked-photo").isChecked());
   assert.equal(await saved(), empty);
   await click("#post");
-  await click("#inbox-close");
+  await click("#view-journal");
   assert.equal(await $("#spent").innerText(), "$45.76");
   const posted = await saved();
   assert.doesNotMatch(
@@ -145,7 +151,20 @@ try {
   await click("#open-inbox");
   await click("#start-import");
   await transfer("drop", ["examples/receipt.png", "web/icon-192.png"]);
-  assert.match(await $("#import-error").innerText(), /one image/);
+  assert.equal(await $("#batch-files li").count(), 2);
+  assert.ok(await $("#read-currency").isHidden());
+  assert.equal(await $("#read-receipt").innerText(), "Read 2 receipts");
+  await fits();
+  await transfer("paste", Array(11).fill("web/icon-192.png"));
+  assert.match(await $("#import-error").innerText(), /up to 10/);
+  assert.ok(await $("#read-receipt").isDisabled());
+  await transfer("paste", ["examples/receipt.png", "examples/receipt.png"]);
+  await click("#read-receipt");
+  await click("#stop-batch");
+  assert.ok((await $(".photo-job").count()) >= 1);
+  await click("#empty-inbox");
+  await click("#clear-all");
+  await click("#start-import");
   await transfer("paste", "examples/receipt.png");
   await $("#manual").waitFor();
   const began = page.waitForEvent("worker");
@@ -175,6 +194,110 @@ try {
   await $("#receipt img").waitFor();
   await click("#cancel");
   assert.equal(await saved(), posted);
+  // A misread total is repairable without submitting the photo or rerunning OCR.
+  await click("#open-inbox");
+  await click("#start-import");
+  const damaged = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 900, 480);
+    ctx.fillStyle = "black";
+    ctx.font = "40px monospace";
+    ["TEST CAFE", "USD", "2026-05-18", "Tea 3.00", "TOTAL ???"].forEach(
+      (line, i) => ctx.fillText(line, 60, 75 + i * 72),
+    );
+    return canvas.toDataURL().split(",")[1];
+  });
+  await $("#scan-file").setInputFiles({
+    name: "blur.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(damaged, "base64"),
+  });
+  await click("#read-receipt");
+  await $("#transcript").waitFor({ timeout: 30000 });
+  await fits();
+  assert.match(await $("#transcript").inputValue(), /Tea/i);
+  await $("#transcript").fill("TEST CAFE\nEUR\nTea 3.00\nTOTAL 3.00");
+  await click("#retry-text");
+  assert.match(await $("#import-error").innerText(), /currency/);
+  await $("#transcript").fill("TEST CAFE\n2026-05-18\nTea 3.00\nTOTAL 3.00");
+  await click("#retry-text");
+  assert.equal(await $("#currency").inputValue(), "USD");
+  assert.equal(await $("#total").inputValue(), "3.00");
+  await $("#transaction-date").fill("");
+  await click("#post-help button");
+  assert.ok(
+    await $("#transaction-date").evaluate(
+      (el) => el === document.activeElement,
+    ),
+  );
+  await $("#transaction-date").fill("2026-05-18");
+  assert.ok(await $("#post").isDisabled());
+  await click("#checked-photo");
+  assert.ok(await $("#post").isEnabled());
+  await click("#inbox-close");
+  assert.equal(await saved(), posted);
+  // Exercise a batch in a fresh journal while offline. A broken file in
+  // the middle must not hide either receipt or bypass duplicate checks.
+  await page.evaluate((key) => localStorage.removeItem(key), storageKey);
+  await page.reload();
+  await click("#storage");
+  await click("#confirm");
+  const beforeBatch = await saved();
+  const chosen = [
+    "examples/receipt.png",
+    "web/icon-192.png",
+    "web/icon-192.png",
+    "examples/receipt.png",
+  ];
+  await $("#picker").setInputFiles(chosen);
+  await $("#batch-title").waitFor();
+  const workerCount = workers;
+  assert.equal(await $("#batch-files li").count(), 4);
+  await click("#account-options summary");
+  await $("#scope").fill("Shared");
+  assert.equal(workers, workerCount);
+  await click("#read-receipt");
+  await $(".photo-job").first().waitFor({ timeout: 60000 });
+  assert.equal(await $(".draft").count(), 2);
+  assert.match(await $("#inbox").innerText(), /2 of 4 photos read/);
+  assert.match(await $("#inbox").innerText(), /Possible overlap/);
+  assert.equal(await saved(), beforeBatch);
+  await fits();
+  await $("[data-retry-photo]").first().click();
+  await click("#manual");
+  await click("#cancel");
+  await click("#open-inbox");
+  assert.equal(await $(".photo-job").count(), 2);
+  await $("[data-retry-photo]").first().click();
+  await click("#manual");
+  await $("[name=label]").fill("Manual purchase");
+  await $("[name=amount]").fill("7.99");
+  await click("#confirm");
+  await click("#open-inbox");
+  assert.equal(await $(".photo-job").count(), 1);
+  await click("[data-retry-photo]");
+  await $("#manual").waitFor();
+  assert.equal(await $("#scope").inputValue(), "Shared");
+  await $("#scan-file").setInputFiles("examples/receipt.png");
+  await click("#read-receipt");
+  await $("#description").waitFor({ timeout: 30000 });
+  await click("#inbox-back");
+  assert.equal(await $(".photo-job").count(), 0);
+  assert.equal(await $(".draft").count(), 3);
+  await $(".draft").first().click();
+  await click("#checked-photo");
+  assert.ok(await $("#post").isDisabled());
+  await $("#choice").selectOption("separate");
+  await click("#post");
+  assert.match(await $("#inbox").innerText(), /Already recorded · 2/);
+  assert.equal(await $("#open-inbox").textContent(), "AI inbox");
+  assert.equal(JSON.parse(await saved()).books[0].entries.length, 2);
+  assert.doesNotMatch(await saved(), /receipt\.png|icon-192|blob:|image\/png/);
+  await click("#inbox-close");
   // A new journal can assign the same sample photo item by item in a group.
   await page.evaluate((key) => localStorage.removeItem(key), storageKey);
   await page.reload();

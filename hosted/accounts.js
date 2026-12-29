@@ -1,3 +1,5 @@
+import { sharedGroups } from "./groups.js";
+import { syncDrafts } from "../web/sync.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash, timingSafeEqual, scrypt } from "node:crypto";
 import { promisify } from "node:util";
@@ -47,6 +49,10 @@ export function accounts(
       plan TEXT NOT NULL DEFAULT 'free');
     CREATE TABLE IF NOT EXISTS google_users (
       subject TEXT PRIMARY KEY, owner INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE);
+    CREATE TABLE IF NOT EXISTS inbox_ids(
+      owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, namespace TEXT UNIQUE NOT NULL);
+    CREATE TABLE IF NOT EXISTS synced_inbox(
+      owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, drafts TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS recovery (
       owner INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS sessions (
@@ -67,6 +73,7 @@ export function accounts(
   if (!google) db.exec("DELETE FROM sessions WHERE method='google'");
   const rates = new Map();
   let busy = 0;
+  const groups = sharedGroups(db);
   function limit(key, max) {
     const window = Math.floor(Date.now() / 600000);
     if (rates.get(key)?.window !== window) {
@@ -201,9 +208,12 @@ export function accounts(
         .get(sub);
       if (action === "delete") {
         if (linked?.owner !== current.owner) fail(403);
+        const inboxKey = db
+          .prepare("SELECT namespace FROM inbox_ids WHERE owner=?")
+          .get(current.owner)?.namespace;
         db.prepare("DELETE FROM users WHERE id=?").run(current.owner);
         set(res, "");
-        return send({ ok: true });
+        return send({ ok: true, inboxKey });
       }
       if (action === "link") {
         if (
@@ -336,7 +346,17 @@ export function accounts(
       const hasPassword = !!db
         .prepare("SELECT salt FROM users WHERE id=?")
         .get(owner).salt;
+      db.prepare(
+        "INSERT OR IGNORE INTO inbox_ids(owner,namespace) VALUES(?,?)",
+      ).run(owner, token());
       return send({
+        inbox: JSON.parse(
+          db.prepare("SELECT drafts FROM synced_inbox WHERE owner=?").get(owner)
+            ?.drafts ?? "null",
+        ),
+        inboxKey: db
+          .prepare("SELECT namespace FROM inbox_ids WHERE owner=?")
+          .get(owner).namespace,
         name,
         plan,
         guard,
@@ -354,6 +374,15 @@ export function accounts(
     if (!write) fail(404);
     // A tab opened before another login must never write into that new session.
     if (req.headers["x-journal-session"] !== guard) fail(403);
+    if (path === "/api/groups") {
+      const body = await read(req, 65536);
+      if (session(req)?.guard !== guard) fail(401);
+      if (body?.action === "view" || body?.action === "list")
+        limit("group-read:" + owner, 600);
+      else limit("groups:" + owner, 300);
+      if (body.action === "request") limit("join:" + owner, 25);
+      return send(groups(owner, body));
+    }
     if (path === "/api/revoke") {
       db.prepare("DELETE FROM sessions WHERE owner=? AND hash<>?").run(
         owner,
@@ -410,7 +439,9 @@ export function accounts(
     }
     if (path !== "/api/journal") fail(404);
     limit("write:" + owner, 300);
-    const { revision, journal } = await read(req, 1024 * 1024);
+    const { revision, journal, inbox } = await read(req, 2 * 1024 * 1024);
+    if (Buffer.byteLength(JSON.stringify({ revision, journal })) > 1024 * 1024)
+      fail(413);
     if (session(req)?.guard !== guard) fail(401);
     if (!Number.isSafeInteger(revision) || typeof journal !== "string")
       fail(400);
@@ -421,14 +452,37 @@ export function accounts(
     } catch {
       fail(422);
     }
-    if (
-      !db
-        .prepare(
-          "UPDATE users SET journal=?,revision=revision+1 WHERE id=? AND revision=?",
-        )
-        .run(cleaned, owner, revision).changes
-    )
-      fail(409);
+    let drafts;
+    if (inbox !== undefined && inbox !== null) {
+      try {
+        drafts = JSON.stringify(syncDrafts(inbox));
+      } catch {
+        fail(422);
+      }
+      if (Buffer.byteLength(drafts) > 768 * 1024) fail(413);
+    }
+    // Consume the draft and post its transaction under the same revision.
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (
+        !db
+          .prepare(
+            "UPDATE users SET journal=?,revision=revision+1 WHERE id=? AND revision=?",
+          )
+          .run(cleaned, owner, revision).changes
+      )
+        fail(409);
+      if (inbox === null)
+        db.prepare("DELETE FROM synced_inbox WHERE owner=?").run(owner);
+      else if (drafts)
+        db.prepare(
+          "INSERT OR REPLACE INTO synced_inbox(owner,drafts) VALUES(?,?)",
+        ).run(owner, drafts);
+      db.exec("COMMIT");
+    } catch (err) {
+      db.exec("ROLLBACK");
+      throw err;
+    }
     send({ revision: revision + 1 });
   }
   return { session, api, close: () => db.close() };

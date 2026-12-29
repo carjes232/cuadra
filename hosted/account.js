@@ -1,3 +1,6 @@
+import { setupSharing } from "./shared.js";
+import { syncDrafts } from "./sync.js";
+import { removeInbox } from "./drafts.js";
 import { restore, journalVersion } from "./journal.js";
 const $ = (s) => document.querySelector(s);
 export async function openAccount() {
@@ -17,12 +20,19 @@ export async function openAccount() {
     throw Error("Account unavailable");
   }
   const { name, guard, books } = data;
+  let inbox = data.inbox ?? null,
+    savedInbox = JSON.stringify(inbox),
+    invalidInbox = false;
   let revision = data.revision,
     saved = JSON.stringify({ version: journalVersion, books }),
     saving = false,
     problem = "",
     blocked = false;
   const snapshot = () => JSON.stringify({ version: journalVersion, books });
+  const changed = () =>
+    snapshot() !== saved ||
+    JSON.stringify(inbox) !== savedInbox ||
+    invalidInbox;
   const channel = new BroadcastChannel("cuadra-account");
   function leave() {
     document.body.replaceChildren();
@@ -63,31 +73,46 @@ export async function openAccount() {
         ? "Saving…"
         : "Saved to account";
     $("#logout").disabled = saving;
+    const status = $("#cloud-status");
+    if (status)
+      status.textContent =
+        problem ||
+        (saving
+          ? "Saving to account…"
+          : inbox === null
+            ? "Sync off"
+            : "Account inbox saved · Refresh other devices to update.");
   }
   async function save() {
-    if (saving || blocked) return;
+    if (saving || blocked || invalidInbox) return;
     problem = "";
     saving = true;
     display();
     try {
-      while (snapshot() !== saved) {
+      while (changed() && !invalidInbox) {
         const journal = snapshot();
-        const r = await post("journal", { revision, journal });
+        const nextInbox = JSON.stringify(inbox);
+        const r = await post("journal", {
+          revision,
+          journal,
+          ...(savedInbox !== nextInbox ? { inbox } : {}),
+        });
         if ([401, 403, 409].includes(r.status)) {
           conflict(
-            "This journal or session changed elsewhere. Export your edits from Account before reloading. The saved copy was not overwritten.",
+            "Account changed elsewhere. Your edits were not saved. Copy draft changes and export journal edits before reloading.",
           );
           return;
         }
         if (!r.ok) {
           problem =
             r.status === 413
-              ? "Journal too large. Export it from Account."
+              ? "Journal or inbox too large. Reduce drafts or export the journal."
               : "Save failed. Keep this tab open and retry.";
           return;
         }
         revision = (await r.json()).revision;
         saved = journal;
+        savedInbox = nextInbox;
       }
     } catch {
       problem = "Connection lost. Keep this tab open and retry saving.";
@@ -97,12 +122,13 @@ export async function openAccount() {
     }
   }
   const panel = document.createElement("dialog");
+  panel.id = "account-panel";
   panel.setAttribute("aria-label", "Account settings");
   panel.innerHTML = `<h2>Account</h2><p></p>
  <p>Free preview · Refresh to see edits from another device. Your journal is stored on the server. The operator can read it. Avoid sensitive data.</p>
  <button id="download">Export journal</button>
  <details id="import-settings"><summary>Restore journal</summary>
- <p>Export first to keep a copy. Restoring replaces all your groups and personal entries. Only open a Cuadra JSON export you trust.</p>
+ <p>Export first to keep a copy. Restoring replaces private groups and personal entries. Shared groups are unaffected. Only open a Cuadra JSON export you trust.</p>
  <label>Journal file<input type="file" accept=".json,application/json" id="import-file"></label>
  <p id="preview-import" aria-live="polite"></p><button id="replace-journal" disabled>Replace journal</button></details>
  <details><summary>Signed-in sessions</summary><p id="sessions"></p><button id="revoke">Sign out other sessions</button></details>
@@ -116,7 +142,7 @@ export async function openAccount() {
  <label>New password · 15–128 characters<input id="next" type="password" autocomplete="new-password" maxlength="128"></label>
  <button id="change-pass">Update and sign out everywhere</button></details>
  <details id="delete-settings"><summary>Delete account</summary>
- <p>This permanently removes your account and journal from the live database and signs out all devices.</p>
+ <p>This permanently deletes shared groups you own and removes your account and journal from the live database and signs out all devices.</p>
  <label>Confirm password<input id="delete-pass" type="password" autocomplete="current-password" maxlength="128"></label>
  <button id="erase">Permanently delete account</button></details>
  <p><a href="/privacy" target="_blank" rel="noopener">Privacy and use</a></p>
@@ -260,7 +286,9 @@ export async function openAccount() {
       return;
     if (
       remove &&
-      !confirm("Permanently delete your account and all saved expenses?")
+      !confirm(
+        "Delete your account, journal and groups you own? Past expenses in other groups remain.",
+      )
     )
       return;
     try {
@@ -269,6 +297,10 @@ export async function openAccount() {
         remove ? { password: $("#delete-pass").value } : {},
       );
       if (response.ok || (!remove && response.status === 401)) {
+        if (remove)
+          await removeInbox(data.inboxKey).catch(() =>
+            alert("Account deleted. Clear site data to remove local drafts."),
+          );
         blocked = true;
         state.dirtyOverride = false;
         channel.postMessage("signed-out");
@@ -284,10 +316,27 @@ export async function openAccount() {
   }
   const state = {
     books,
+    inboxKey: data.inboxKey,
+    inbox,
+    get synchronizing() {
+      return saving || blocked;
+    },
+    setInbox(queue) {
+      try {
+        inbox = syncDrafts(queue);
+        invalidInbox = false;
+      } catch {
+        invalidInbox = true;
+        problem = "Invalid inbox edits. Check draft fields or disable sync.";
+        display();
+        return;
+      }
+      save();
+    },
     enabled: true,
     message: "",
     get dirty() {
-      return this.dirtyOverride ?? (saving || saved !== snapshot());
+      return this.dirtyOverride ?? (saving || changed());
     },
     save,
     display,
@@ -361,7 +410,7 @@ export async function openAccount() {
     if (!data.password) {
       $("#dismiss").insertAdjacentHTML(
         "beforebegin",
-        '<button id="remove-google">Delete account with Google</button>',
+        '<button id="remove-google">Delete account with Google</button><small>Deleting your account also deletes shared groups you own. Past expenses in other groups remain.</small>',
       );
       $("#remove-google").onclick = () => manageGoogle("delete");
     }
@@ -376,5 +425,6 @@ export async function openAccount() {
   $("#connecting").remove();
   $("#workspace").hidden = false;
   $("#reset").hidden = true;
+  setupSharing(post, name);
   return state;
 }

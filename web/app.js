@@ -170,7 +170,7 @@ $("#storage").onclick = () => {
     removeCopy ? "Delete saved copy?" : "Save on this device?",
     removeCopy
       ? "Delete Cuadra’s saved journal and stop saving? The open journal stays in this tab until you reload."
-      : "Save your journal and all future edits here. The data is unencrypted and anyone using this browser profile can read it. The example, screenshots and unfinished drafts stay out of storage. Use fictional data only.",
+      : "Save your journal and all future edits here. The data is unencrypted and anyone using this browser profile can read it. The example stays temporary. Inbox storage is a separate option. Use fictional data only.",
     removeCopy ? "Delete saved copy" : "Enable saving",
     () => {
       if (removeCopy) {
@@ -383,7 +383,7 @@ function sharingFields(book, e) {
  <label><span id="payer-label">Paid by</span><select required name="payer"><option value="">Choose a person</option>${book.people.map((n, i) => `<option value="${i}" ${e.payer === i ? "selected" : ""}>${escape(n)}</option>`).join("")}</select></label>
  <fieldset><legend>Split equally among</legend>${book.people.map((n, i) => `<label><input type="checkbox" name="person" value="${i}" ${e.participants.includes(i) ? "checked" : ""}> ${escape(n)}</label>`).join("")}</fieldset>`;
 }
-function edit(entry, index, candidate = false, image = null) {
+function edit(entry, index, candidate = false, image = null, onPosted) {
   if (entry?.origins && !candidate) return inbox.edit(g, entry);
   let target = g;
   const linked = books.slice(1).filter((book) => book.me !== null);
@@ -466,6 +466,7 @@ function edit(entry, index, candidate = false, image = null) {
       else g.entries[index] = row;
       if (target !== g && index !== undefined) g.entries.splice(index, 1);
       followEntry(target, row);
+      onPosted?.();
       if (solo) tab = 0;
       if (candidate) pending.splice(index, 1);
       if (index !== undefined)
@@ -663,6 +664,7 @@ function addButtons() {
 }
 function photoControls() {
   if ($("#add")) $("#add").onclick = () => edit();
+  $("#picker").multiple = g !== sample;
   $("#photo").onclick = () => $("#picker").click();
 }
 function openReceipt(file) {
@@ -672,9 +674,9 @@ function openReceipt(file) {
   else inbox.upload(file);
 }
 $("#picker").onchange = (event) => {
-  const [file] = event.target.files;
+  const files = [...event.target.files];
   event.target.value = "";
-  openReceipt(file);
+  openReceipt(files.length > 1 ? files : files[0]);
 };
 function editBudget() {
   const key = budgetKey(month, personal.viewCurrency);
@@ -1154,10 +1156,13 @@ function render() {
     .querySelectorAll("[data-remove]")
     .forEach((b, i) => (b.onclick = () => remove(list[i], i, review)));
 }
-const inbox = createInbox({
+const inbox = await createInbox({
+  accountStore: account ? store : null,
+  inboxKey: account ? store.inboxKey : "demo",
   books,
   getBook: () => g,
-  openManual: (file) => edit(undefined, undefined, false, file),
+  openManual: (file, onPosted) =>
+    edit(undefined, undefined, false, file, onPosted),
   escape,
   onSave(book, entry) {
     g = book;

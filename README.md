@@ -2,15 +2,27 @@
 
 **Split a group bill and see your share in your personal budget.** Run the offline demo without signing in, or host Cuadra with separate accounts and a SQLite database. No API key is required.
 
+**Want everyone to add expenses?** Sign in and open **Shared groups → Create shared group**. [Invite someone and split a purchase](docs/shared-groups.md). Members can scan receipts locally, claim individual items, confirm repayments and see unread group activity. Spending updates automatically against an optional group budget. Private groups stay in your own journal.
+
 **Want to use multiple devices?** [Set up accounts and your own server](HOSTING.md) from the source checkout. Run `npm ci` and `npm run host` with Node.js 22.13 or later on the Node 22 line. Open [Cuadra](http://127.0.0.1:4174) or [try the demo](http://127.0.0.1:4174/demo/).
 
-[Download the 0.11.0 offline demo](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-0.11.0-preview.zip) · [21-second walkthrough (MP4)](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-dinner-EN.mp4) · [Run from source](#try-it-locally) · [Contribute](CONTRIBUTING.md)
+[Download the 0.15.0 offline demo](https://github.com/carjes232/cuadra/releases/download/v0.15.0/Cuadra-0.15.0-preview.zip) · [21-second walkthrough (MP4)](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-dinner-EN.mp4) · [Run from source](#try-it-locally) · [Contribute](CONTRIBUTING.md)
 
 ![Cuadra. I paid $90. I spent $30. A dinner for three leaves each guest with a $30 share.](docs/images/cuadra.png)
 
 **Use fictional details only.** This is a developer preview. In the demo, your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. Signed-in journals save to the host and are readable by its operator. For password recovery, generate a one-use code in **Account** before losing access. There is no email reset. [Read about privacy and upgrades](#offline-use-and-local-saving).
 
 **Self-hosting options** · Choose passwords, Google sign-in, both, or a demo without accounts. [Configure sign-in](HOSTING.md#choose-sign-in-options). Google sign-in stays hidden until configured.
+
+## A shared weekend in 0.15.0
+
+Two people split a €50 dinner and a €20 taxi. They spent €10 over their budget. The guest owes the host €15. After the guest pays outside Cuadra, the host can confirm or reject the record.
+
+| Shared group | Recipient’s view |
+| --- | --- |
+| ![Group showing €70 spent and a €15 suggested repayment](docs/images/shared-group.png) | ![Pending repayment with confirmation and rejection options](docs/images/confirm-payment.png) |
+
+[Try it with two accounts](docs/shared-groups.md) or [review receipt photos and bank CSVs](INBOX.md). Shared groups require a hosted account. The offline demo keeps its groups on one device.
 
 ## Try it locally
 
@@ -51,7 +63,9 @@ Start with an empty journal and USD. You paid for dinner for three. How much of 
 
 ## Try the personal dashboard
 
-1. In **My spending**, choose USD and add income of `250`. Add a purchase called `Groceries` for `30` in the same month. Choose **Use Food** when Cuadra suggests it, then confirm the transaction.
+1. In **My spending**, choose USD and add income of `250`. Add a purchase called `Groceries` for `30` in the same month. For variations of a merchant name, two consistent categorized purchases in the same journal or group can produce a suggestion. The matcher ignores common payment prefixes, accents and explicit reference suffixes while retaining store numbers. Conflicting categories suppress the suggestion. Correcting or deleting past entries changes the evidence immediately.
+
+Choose **Use Food** when Cuadra suggests it, then confirm the transaction.
 2. Set a monthly budget of `80`. Your spending is **$30**, with **$50** of budget left. Income minus spending is **$220**. Select **Food** to see the purchases behind that total. Choose **Clear filter** to see all activity again.
 3. Add `Taxi` for EUR 10 on the same day. Switch back to USD. Choose **All in USD → Review rates**. Enter a fictional rate of 1 EUR = 1.20 USD and choose **Save rate**. Combined spending is **$42**, leaving **$38** against the USD limit. **Show USD only** returns to the original $30.
 4. Add an expense for last month. Use the arrows or select a bar in the six-month chart to change months. The comparison uses the previous calendar month, even when the selected month is still in progress. A dash means no entries. A question mark means some rates are missing.
@@ -114,6 +128,8 @@ Custom categories appear in your personal journal, groups, receipt reviews and *
 
 The local classifier uses the description and receipt item labels. It can suggest Food, Home, Transport, Travel, Shopping, Health or Leisure from English and Spanish text. A matching description in the same journal or group takes priority when previous choices agree, including a custom category. A new custom label needs a previous choice before it can be suggested. Unknown or ambiguous wording may get no suggestion.
 
+For variations of a merchant name, two consistent categorized purchases in the same journal or group can produce a suggestion. The matcher ignores common payment prefixes, accents and explicit reference suffixes while retaining store numbers. Conflicting categories suppress the suggestion. Correcting or deleting past entries changes the evidence immediately.
+
 Choose **Use Food** or another suggested category, change it in the menu, or leave the entry uncategorized. A suggestion never posts an expense. For older entries, choose **Review categories**, select the changes you want and choose **Save categories**. A category change on a linked expense also appears in its group. Income stays outside the spending categories.
 
 The [classifier](web/categories.js) runs offline with a small set of fictional examples. It compares weighted word vectors using cosine similarity and votes across up to five nearest examples. It can misread an unfamiliar merchant or a mixed receipt. It suggests one category for the entire expense. No model download, API key or external AI service is required.
@@ -124,7 +140,7 @@ Run `node test/category-sample.js` for a reproducible check against 32 synthetic
 
 1. Choose **Upload receipt** and select the included [fictional receipt](examples/receipt.png). You can also open **AI inbox → Add documents** and drop or paste an image.
 2. Select **English** under **Receipt language**, then choose **Read receipt**. Cuadra reads the printed text on this device and opens a draft. Check the five lines, including the $2.50 discount, against the $45.76 total.
-3. Choose a journal or group, correct any mistakes and confirm the details. Only **Confirm & post** records the purchase. You can leave the draft in the inbox and come back before reloading.
+3. Choose a journal or group, correct any mistakes and confirm the details. Only **Confirm & post** records the purchase. Enable **Keep drafts and photos on this device** in AI inbox to resume after reloading.
 
 A clear, upright English or Spanish receipt works best. A missing date, ambiguous currency or incorrect total requires review. Try **Enter manually** if the reader cannot find a single printed total. No API key, browser AI model or cloud upload is needed.
 
@@ -170,6 +186,10 @@ Each expense keeps its own rate. A button offers the last recorded rate for the 
 
 ## Try the AI inbox
 
+To continue on another device, sign in and choose **AI inbox → Sync drafts across my devices**. The host stores extracted details and saved corrections, including skipped drafts. Photos stay local. Wait for the saved message, then reload on the other device. [Read about consent, conflict handling and limits](INBOX.md#sync-across-devices).
+
+Choose **Import bank CSV** in the inbox and try the [fictional statement](examples/bank.csv). Select negative spending, preview the amounts, then add drafts for review. See [supported columns and saving options](INBOX.md#bank-csv).
+
 Choose **AI inbox → Try a sample**. Open the $54 receipt, choose **Me** as payer and keep the packed lunch for yourself by unchecking both guests on that line. Link posted charge **C41**, then choose **Post in practice**. Your share is $26. The two guests owe $14 each. Closing the sample clears it.
 
 This example uses an offline replay. **Add documents** also accepts structured responses and offers a separate browser AI option when available. See the [walkthrough, sample JSON and limitations](INBOX.md).
@@ -205,7 +225,7 @@ Wait for **Ready offline** at the bottom of the page. Open the same address in t
 
 ## Enter from a screenshot
 
-Choose **Upload receipt** and select one fictional PNG, JPEG or WebP image up to 8 MB and 16 megapixels. For a screenshot or handwritten bill choose **Enter manually**. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. Sharing opens the preview and waits for your choice. Cuadra has no bank connection or wallet notification access.
+Choose **Upload receipt** and select [up to 10 fictional receipt photos](INBOX.md#read-several-receipts) in PNG, JPEG or WebP format, each up to 8 MB and 16 megapixels. Review and confirm each purchase separately. For a screenshot or handwritten bill choose **Enter manually**. Read it alongside the draft, enlarge it if needed, enter one transaction and confirm. Cancel to discard it. An installed app can also appear in the device share menu on supported browsers. If sharing fails, select the file directly. Sharing opens the preview and waits for your choice. Cuadra has no bank connection or wallet notification access.
 
 ## Replay the example
 

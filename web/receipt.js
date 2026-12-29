@@ -64,9 +64,12 @@ function merchantOf(header) {
       /\p{L}{3}/u.test(line) &&
       line.length <= 80 &&
       !datePattern.test(line) &&
+      !/^(?:documento |comprobante |venta |datos? )?fictici[oa]s?\b/i.test(
+        line,
+      ) &&
       !timePattern.test(line) &&
       !suffix.test(" " + line) &&
-      !/\b(?:synthetic|receipt|invoice|ticket|tel|phone|www|ref|cashier|welcome|qty|tax|total|factura|boleta|recibo|folio|fictici[oa]|prueba sin valor|ejemplo|cantidad|fecha|nit|ruc|rfc|iva|cajer[oa]|artículos?|moneda|pesos?|euros?|d[oó]lares)\b|@|https?:|\d{4}/i.test(
+      !/\b(?:synthetic|receipt|invoice|ticket|tel|phone|www|ref|cashier|welcome|qty|tax|total|factura|boleta|recibo|folio|prueba sin valor|ejemplo|cantidad|fecha|nit|ruc|rfc|iva|cajer[oa]|artículos?|moneda|pesos?|euros?|d[oó]lares)\b|@|https?:|\d{4}/i.test(
         line,
       ),
   );
@@ -174,7 +177,14 @@ export function parseReceipt(text, scope, hint = "") {
     });
     finished = isTotal;
   }
-  if (!finished || rows.length < 2) throw Error(unclear);
+  if (!finished || rows.length < 2) {
+    // Only offer transcription repair after the statement and currency checks.
+    const error = Error(unclear);
+    if (lines.length && (!printed || Object.hasOwn(currencies, printed))) {
+      error.repair = { printed };
+    }
+    throw error;
+  }
   const heading = header.join("\n");
   const dateText = heading.match(datePattern)?.[0] ?? null;
   const last = rows.at(-1);

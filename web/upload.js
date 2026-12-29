@@ -16,21 +16,31 @@ export const uploadPanel = `
     <label>Currency if missing<select id="read-currency"><option value="">Ask during review</option>${currencyOptions()}</select></label>
   </div>
   <small id="reader-help"></small>
-  <input id="scan-file" type="file" hidden accept="image/png,image/jpeg,image/webp">
+  <input id="scan-file" type="file" multiple hidden accept="image/png,image/jpeg,image/webp">
   <div id="drop-zone">
     <div id="photo-preview" hidden><img alt="Selected receipt"></div>
     <button id="choose-photo">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5" stroke-linejoin="round" stroke-linecap="round"/></svg>
-      <span>Choose a photo</span>
+      <span>Choose photos</span>
     </button>
-    <small>Drop or paste one PNG, JPEG or WebP<br>Up to 8 MB and 16 megapixels</small>
+    <small>Drop or paste up to 10 photos · PNG, JPEG or WebP<br>8 MB and 16 megapixels each</small>
   </div>
+  <section id="batch-preview" hidden>
+    <strong id="batch-title"></strong>
+    <small>One receipt per photo. The language and account apply to all. Check missing currencies individually during review.</small>
+    <ol id="batch-files"></ol>
+  </section>
   <div id="scan-controls" hidden>
     <button id="scan">Read with browser AI</button>
     <small id="availability" role="status">Checking for an installed image model…</small>
   </div>
   <p id="reading" role="status"></p>
   <p id="import-error" role="alert"></p>
+  <section id="repair" class="inbox-highlight" hidden>
+    <label>Correct the scanned text<textarea id="transcript" rows="7" maxlength="24000" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea></label>
+    <small>Compare with the photo. Keep one item and price per line, followed by the printed total, such as TOTAL 12.50. Leave out payment details. Only confirmed entries are saved.</small>
+    <button id="retry-text">Review corrected text</button>
+  </section>
   <details id="account-options"><summary>Account for duplicate checks</summary>
     <label>Account nickname (optional)<input id="scope" maxlength="32" placeholder="Default" autocomplete="off"></label>
     <small>Keep the same nickname for overlapping images. A blank uses the default matching group, previously called Card 1. Never enter a card number.</small>
@@ -51,7 +61,15 @@ export const uploadActions = `<button id="inbox-back">Back</button>
 
 // Own a preview URL and one read at a time. Replacing an image invalidates
 // the previous decode, and leaving this view cancels the worker or model.
-export function startUpload({ dialog, initial, back, manual, deliver }) {
+export function startUpload({
+  dialog,
+  initial,
+  back,
+  manual,
+  deliver,
+  startBatch,
+  nickname,
+}) {
   const $ = (s) => dialog.querySelector(s);
   const lifetime = new AbortController();
   const drop = $("#drop-zone"),
@@ -66,23 +84,51 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     submit = $("#import");
   const response = $("#response"),
     picker = $("#response-file");
+  const repair = $("#repair"),
+    transcript = $("#transcript"),
+    retry = $("#retry-text");
+  let printed;
+  function clearText() {
+    repair.hidden = true;
+    transcript.value = "";
+    printed = null;
+  }
+  let filesToRead = [];
   let image,
     url,
     active,
     selection = 0;
   function clear() {
     selection++;
+    clearText();
+    filesToRead = [];
+    $("#batch-preview").hidden = true;
+    $("#batch-files").replaceChildren();
     image = null;
     preview.hidden = true;
     $("#photo-preview img").removeAttribute("src");
     if (url) URL.revokeObjectURL(url);
     url = null;
-    $("#choose-photo span").textContent = "Choose a photo";
+    $("#choose-photo span").textContent = "Choose photos";
   }
   function controls() {
-    scan.disabled = ocr.disabled = !image || !!active;
+    const many = filesToRead.length > 0;
+    scan.disabled = !image || !!active;
+    $("#scan-controls").hidden = many || !modelReady;
+    $("#assistant-import").hidden = many;
+    ocr.disabled = (!image && !many) || !!active;
+    ocr.textContent = many
+      ? "Read " + filesToRead.length + " receipts"
+      : "Read receipt";
+    currency.closest("label").hidden = many;
+    $("#reader-help").hidden = many;
     enter.hidden = !image;
-    photo.disabled = enter.disabled = submit.disabled = !!active;
+    retry.disabled =
+      transcript.disabled =
+      photo.disabled =
+      enter.disabled =
+      submit.disabled =
+        !!active;
     $("#scope").disabled =
       language.disabled =
       currency.disabled =
@@ -97,11 +143,31 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   }
   async function choose(files) {
     if (active || !files.length) return;
-    if (image) currency.value = "";
+    if (image || files.length > 1) currency.value = "";
     clear();
     controls();
     error.textContent = status.textContent = "";
-    if (files.length !== 1) return showError("Choose one image at a time.");
+    if (nickname && files.length > 1)
+      return showError("Retry one photo at a time.");
+    if (files.length > 10)
+      return showError("Choose up to 10 photos at a time.");
+    if (files.length > 1) {
+      if (!readerReady)
+        return showError(
+          "Multiple photos require the local receipt reader. Choose one for manual entry.",
+        );
+      filesToRead = files;
+      $("#choose-photo span").textContent = "Replace photos";
+      $("#batch-preview").hidden = false;
+      $("#batch-title").textContent = files.length + " photos selected";
+      for (const file of files) {
+        const row = document.createElement("li");
+        row.textContent = file.name;
+        $("#batch-files").append(row);
+      }
+      controls();
+      return;
+    }
     const file = files[0],
       token = selection;
     try {
@@ -153,12 +219,14 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     ? "A $ sign can mean several currencies. For whole pesos like $12.500, choose COP before reading."
     : "The local receipt reader is unavailable. Choose a photo for manual entry. For a source checkout, install dependencies and restart.";
   const availability = $("#availability");
+  let modelReady = false;
   canRead().then((ready) => {
     if (!availability.isConnected) return;
     availability.textContent = ready
       ? "Optional for receipts or card activity. Only the image and instructions go to the installed browser model."
       : "No installed browser model.";
-    $("#scan-controls").hidden = !ready;
+    modelReady = ready;
+    controls();
   });
   $("#inbox-back").onclick = () => {
     if (active) {
@@ -187,6 +255,27 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
     if (picker.files.length) response.value = "";
   };
 
+  retry.onclick = () => {
+    if (active || !image || repair.hidden) return;
+    try {
+      const scope = $("#scope").value.trim() || "Card 1";
+      if (printed && currency.value && printed !== currency.value)
+        throw Error(
+          "The photo shows " + printed + ". Check the currency choice.",
+        );
+      const draft = parseReceipt(
+        transcript.value,
+        scope,
+        printed || currency.value,
+      );
+      if (printed) delete draft.chosenCurrency;
+      draft.file = image;
+      draft.via = "Corrected receipt text";
+      deliver([draft], true);
+    } catch (err) {
+      showError(err.message);
+    }
+  };
   async function read(mode) {
     if (active) return;
     const controller = (active = new AbortController());
@@ -202,7 +291,21 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
       let drafts;
       if (mode === "receipt") {
         const text = await readImage(image, signal, language.value);
-        drafts = [parseReceipt(text, scope, currency.value)];
+        signal.throwIfAborted();
+        clearText();
+        try {
+          drafts = [parseReceipt(text, scope, currency.value)];
+        } catch (err) {
+          if (err.repair) {
+            printed = err.repair.printed;
+            transcript.value = text;
+            repair.hidden = false;
+            throw Error(
+              "Check the scanned items and printed total below, or try a clearer photo.",
+            );
+          }
+          throw err;
+        }
       } else if (mode === "model") {
         drafts = parseImport(await extract(image, signal), scope);
       } else {
@@ -241,9 +344,26 @@ export function startUpload({ dialog, initial, back, manual, deliver }) {
   }
   submit.onclick = () => read("import");
   scan.onclick = () => read("model");
-  ocr.onclick = () => read("receipt");
+  ocr.onclick = () => {
+    if (!filesToRead.length) return read("receipt");
+    try {
+      startBatch(
+        filesToRead,
+        language.value,
+        $("#scope").value.trim() || "Card 1",
+      );
+    } catch (err) {
+      showError(err.message);
+    }
+  };
+  if (nickname && nickname !== "Card 1") $("#scope").value = nickname;
+  if (nickname) {
+    chooser.multiple = false;
+    $("#drop-zone small").textContent =
+      "Choose a single replacement photo to retry this receipt.";
+  }
   controls();
-  if (initial) choose([initial]);
+  if (initial) choose(Array.isArray(initial) ? initial : [initial]);
   return () => {
     lifetime.abort();
     active?.abort();

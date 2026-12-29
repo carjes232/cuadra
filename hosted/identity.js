@@ -25,7 +25,14 @@ async function request(step, credential) {
 }
 async function complete({ credential }) {
   try {
-    await request("finish", credential);
+    const result = await request("finish", credential);
+    if (action === "delete" && result.inboxKey) {
+      try {
+        await (await import("./drafts.js")).removeInbox(result.inboxKey);
+      } catch {
+        alert("Clear site data to remove local drafts.");
+      }
+    }
     new BroadcastChannel("cuadra-account").postMessage("changed");
     location.replace("/");
   } catch (e) {

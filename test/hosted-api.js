@@ -335,3 +335,286 @@ test("Recovery codes rotate, reset once and revoke only the owner's sessions", a
   await only.api("recovery-code", 404, {});
   assert.equal((await fetch(only.base + "/recover")).status, 404);
 });
+
+test("Synced drafts are owner-only, bounded and consumed with the journal revision", async (t) => {
+  const { api } = await start(t);
+  const a = await api("signup", 200, { name: "sync-a", password: password() });
+  const b = await api("signup", 200, { name: "sync-b", password: password() });
+  const draft = {
+    kind: "card",
+    label: "Store",
+    date: "2026-05-01",
+    dateText: "2026-05-01",
+    currency: "USD",
+    amount: 250,
+    amountText: "2.50",
+    scope: "Card 1",
+    status: "posted",
+    time: null,
+    ref: "row1",
+    dismissed: true,
+    approved: true,
+    file: "private",
+  };
+  const body = { revision: 0, journal: a.journal, inbox: [draft] };
+  await api("journal", 422, { ...body, inbox: [{ ...draft, amount: 99 }] }, a);
+  await api("journal", 422, { ...body, inbox: Array(101).fill(draft) }, a);
+  await api("journal", 403, body, { ...a, guard: b.guard });
+  await api("journal", 200, body, a);
+  assert.equal((await api("journal", 200, null, b)).inbox, null);
+  const result = await api("journal", 200, null, a);
+  assert.equal(result.inbox[0].dismissed, true);
+  assert.equal(result.inbox[0].checkOriginal, true);
+  assert.equal(result.inbox[0].file, undefined);
+  assert.equal(result.inbox[0].approved, undefined);
+  await api("journal", 409, { ...body, inbox: null }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox.length, 1);
+  await api("journal", 200, { revision: 1, journal: a.journal }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox.length, 1);
+  await api("journal", 200, { ...body, revision: 2, inbox: null }, a);
+  assert.equal((await api("journal", 200, null, a)).inbox, null);
+});
+
+test("Shared groups isolate private data, require consent and preserve historical splits", async (t) => {
+  const { api } = await start(t);
+  const register = (name) => api("signup", 200, { name, password: password() });
+  const a = await register("private_a"),
+    b = await register("private_b"),
+    c = await register("private_c");
+  const call = (who, action, data = {}, status = 200) =>
+    api("groups", status, { action, ...data }, who);
+  const { space } = await call(a, "create", {
+    title: "Outing",
+    currency: "EUR",
+    alias: "First",
+  });
+  const view = (who) => call(who, "view", { space });
+  await call({ ...b, guard: a.guard }, "view", { space }, 403);
+  await call(b, "view", { space }, 404);
+  const revoked = await call(a, "invite", { space });
+  await call(a, "revoke", { space, invite: revoked.invite });
+  await call(b, "request", { token: revoked.token, alias: "Guest" }, 404);
+  const { invite, token } = await call(a, "invite", { space });
+  await call(a, "request", { token, alias: "Owner" }, 409);
+  const { code } = await call(b, "request", { token, alias: "Second" });
+  await call(c, "request", { token, alias: "Third" }, 404);
+  await call(b, "view", { space }, 404);
+  assert.doesNotMatch(JSON.stringify(await call(b, "list")), /Outing/);
+  await call(a, "approve", { space, invite, code: "wrong" }, 400);
+  await call(a, "approve", { space, invite, code });
+  const g = await view(b);
+  assert.equal(g.members.length, 2);
+  assert.equal(g.budget, null);
+  assert.deepEqual(await call(b, "view", { space, known: g.revision }), {
+    unchanged: true,
+  });
+  await call(b, "budget", { space, amount: "12" }, 403);
+  for (const amount of ["0", "-2", "4.666", 123])
+    await call(a, "budget", { space, amount }, 400);
+  await call(a, "budget", { space, amount: "60,01" });
+  assert.equal(
+    (await call(b, "view", { space, known: g.revision })).budget,
+    6001,
+  );
+  await call(b, "budget", { space, amount: null }, 403);
+  await call(a, "budget", { space, amount: null });
+  assert.equal((await view(b)).budget, null);
+  assert.doesNotMatch(
+    JSON.stringify(g),
+    /private_|journal|inbox|account|guard/,
+  );
+  await call(b, "invite", { space }, 403);
+  await call(b, "delete", { space }, 403);
+  const base = {
+    space,
+    amount: "10,01",
+    date: "2026-01-31",
+    label: "Meal",
+    payer: g.me,
+    participants: g.members.map((m) => m.id),
+    id: crypto.randomUUID(),
+  };
+  await call(b, "add", { ...base, participants: [g.me, g.me] }, 400);
+  await call(b, "add", { ...base, payer: -1 }, 400);
+  const first = g.members[0].id;
+  const items = [
+    { label: "Meal", amount: "8.00", participants: [first] },
+    { label: "Tip", amount: "2.01", participants: [first, g.me] },
+  ];
+  for (const participants of [[], [-1], [first, first], [first]])
+    await call(
+      b,
+      "add",
+      { ...base, items: [items[0], { ...items[1], participants }] },
+      400,
+    );
+  await call(b, "add", { ...base, items, amount: "10.02" }, 400);
+  const discount = { label: "Discount", amount: "-1.00", participants: [g.me] };
+  await call(
+    b,
+    "add",
+    { ...base, items: [{ ...items[0], amount: "11.01" }, discount] },
+    400,
+  );
+  await call(b, "add", { ...base, items, allowClaims: true });
+  const mutation = async (who, action, status = 200) =>
+    call(
+      who,
+      action,
+      {
+        space,
+        id: base.id,
+        line: 0,
+        revision:
+          action === "closeClaims"
+            ? (await view(who)).entries.at(-1).receiptRevision
+            : (await view(who)).entries.at(-1).items[0].revision,
+      },
+      status,
+    );
+  await mutation(a, "release", 403);
+  await mutation(a, "closeClaims", 403);
+  const firstLine = (await view(b)).entries[0].items[0].revision;
+  await call(a, "budget", { space, amount: "80" });
+  await call(b, "claim", { space, id: base.id, line: 0, revision: firstLine });
+  await call(
+    b,
+    "claim",
+    { space, id: base.id, line: 0, revision: firstLine },
+    409,
+  );
+  assert.equal((await view(b)).rows[1].share, 500);
+  await mutation(b, "claim", 409);
+  await mutation(b, "release");
+  await mutation(b, "closeClaims");
+  await mutation(b, "claim", 409);
+  const latest = (await view(a)).activity[0];
+  assert.ok(latest.unread);
+  await call(a, "read", { space, cursor: latest.cursor });
+  assert.equal((await call(a, "list")).groups[0].unread, 0);
+  assert.ok(!(await view(a)).activity.some((e) => e.unread));
+  const bill = await view(a);
+  assert.equal(bill.rows[0].share, 901);
+  assert.equal(bill.rows[1].share, 100);
+  assert.ok(bill.activity.some((e) => e.event === "added an itemized expense"));
+  const pay = {
+    space,
+    id: crypto.randomUUID(),
+    amount: "4.01",
+    date: base.date,
+    revision: bill.revision,
+    to: g.me,
+  };
+  await call(c, "repay", pay, 404);
+  await call(b, "repay", pay, 400);
+  await call(a, "repay", { ...pay, amount: "9.02" }, 400);
+  await call(a, "repay", { ...pay, date: "9999-12-31" }, 400);
+  await call(a, "repay", pay);
+  await call(a, "repay", { ...pay, id: crypto.randomUUID() }, 409);
+  const partial = await view(b);
+  assert.equal(partial.transfers[0].amount, 500);
+  assert.equal(partial.total, 1001);
+  assert.equal(partial.repayments[0].mine, false);
+  await call(b, "reverse", { space, id: pay.id }, 404);
+  await call(a, "reverse", { space, id: pay.id });
+  assert.equal((await view(b)).transfers[0].amount, 901);
+  await call(b, "undo", { space, id: base.id });
+  assert.equal((await view(a)).activity[0].event, "removed an expense");
+  await call(b, "add", base);
+  await call(b, "add", base, 409);
+  await call(a, "undo", { space, id: base.id }, 404);
+  await Promise.all(
+    [a, b].map((who) => call(who, "add", { ...base, id: crypto.randomUUID() })),
+  );
+  const results = await view(a);
+  assert.equal(results.total, 3003);
+  assert.equal(results.transfers[0].amount, 1503);
+  await call(b, "undo", { space, id: base.id });
+  const paid = {
+    ...pay,
+    id: crypto.randomUUID(),
+    revision: (await view(a)).revision,
+  };
+  await call(a, "repay", paid);
+  await call(a, "confirm", paid, 404);
+  const confirmation = {
+    ...paid,
+    revision: (await view(b)).repayments[0].revision,
+  };
+  await call(b, "confirm", confirmation);
+  await call(b, "reject", confirmation, 409);
+  await call(a, "reverse", paid, 404);
+  assert.ok((await view(a)).repayments[0].confirmed);
+  await call(b, "add", {
+    ...base,
+    payer: first,
+    participants: [first],
+    allowClaims: true,
+    items: [{ label: "Meal", amount: base.amount, participants: [first] }],
+  });
+  const unpaid = {
+    ...paid,
+    id: crypto.randomUUID(),
+    revision: (await view(a)).revision,
+  };
+  await call(a, "repay", unpaid);
+  await call(b, "reject", {
+    ...unpaid,
+    revision: (await view(b)).repayments[0].revision,
+  });
+  assert.equal((await view(a)).repayments.length, 1);
+  await call(a, "remove", { space, member: g.me });
+  assert.equal((await view(a)).entries.at(-1).items[0].open, false);
+  await mutation(a, "release", 409);
+  await call(b, "view", { space }, 404);
+  await call(b, "add", { ...base, id: crypto.randomUUID() }, 404);
+  await call(a, "add", { ...base, id: crypto.randomUUID() }, 400);
+  assert.equal((await view(a)).total, 3003);
+  assert.equal((await api("journal", 200, null, a)).journal, a.journal);
+  // A sender cannot make a disputed payment permanent by leaving the group.
+  const other = await call(a, "create", {
+    title: "Dinner",
+    currency: "EUR",
+    alias: "Seat One",
+  });
+  const link = await call(a, "invite", other);
+  await call(b, "request", { token: link.token, alias: "Seat   One" }, 409);
+  const request = await call(b, "request", {
+    token: link.token,
+    alias: "Seat Two",
+  });
+  await call(a, "approve", {
+    ...other,
+    invite: link.invite,
+    code: request.code,
+  });
+  const host = (await call(a, "view", other)).me;
+  const guest = (await call(b, "view", other)).me;
+  await call(a, "add", {
+    ...base,
+    ...other,
+    id: crypto.randomUUID(),
+    participants: [guest],
+    payer: host,
+  });
+  const payment = {
+    ...other,
+    id: crypto.randomUUID(),
+    to: host,
+    amount: "10.01",
+    date: base.date,
+    revision: (await call(b, "view", other)).revision,
+  };
+  await call(b, "repay", payment);
+  const pending = await call(a, "view", other);
+  assert.equal(pending.transfers.length, 0);
+  await call(b, "leave", other);
+  await call(a, "reject", {
+    ...payment,
+    revision: pending.repayments[0].revision,
+  });
+  assert.equal((await call(a, "view", other)).transfers[0].amount, 1001);
+  await call(a, "delete", other);
+  await call(a, "delete", { space });
+  await call(a, "view", { space }, 404);
+});

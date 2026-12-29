@@ -84,7 +84,7 @@ For a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/netwo
 - Registration starts open. Set `CUADRA_SIGNUP=closed` to keep existing logins and the demo while refusing new registrations. Restart after the initial users register.
 - Password account usernames are case insensitive, 3–32 ASCII letters, digits, hyphens or underscores. Passwords require 15–128 characters. Keep them in a password manager. Generate a one-time code under **Account → Recovery code**. Save it privately with the username. Use **Use a recovery code** on the sign-in page, then create a new code. There is no email reset. Google-only accounts use their provider for recovery.
 - Under **Account**, export the current journal as unencrypted JSON, change your password to revoke all sessions or delete your account and journal from the live database. **Sign out** ends the current session. Sessions expire after seven days. Other open pages may still display data already loaded.
-- Each account owns one journal including its groups. Group participants are labels, independent of logins. There is no shared editing, payment collection or paid plan. The server assigns the free plan on creation.
+- Each account owns a personal journal with private groups. [Shared groups](docs/shared-groups.md) use separate membership and expense records. Use a common HTTPS origin for remote invitations. No payment collection or paid plan is enabled. The server assigns the free plan on creation.
 - Signed-in changes require a network connection. The server accepts a journal request of up to 1 MiB and checks the saved revision. If another device saved first, export unsaved edits before refreshing. There is no automatic merge or JSON reimport. The demo keeps optional browser saves separate and caches only its public shell and assets.
 - Passwords use salted scrypt verifiers. Session tokens are random and stored as digests. Journal data is readable by the operator. Use fictional data during evaluation. Restrict file access, use disk encryption and decide how to protect and expire backups before taking real data.
 - Use **Account → Signed-in sessions** to sign out other sessions. A revoked client can still display already loaded information until it reloads. Close shared browsers.
@@ -106,7 +106,7 @@ age-keygen -o backup.key
 age-keygen -y backup.key > backup.pub
 ```
 
-On the host, substitute the live database, backup directory and public recipient paths. Schedule this command daily and monitor failures. It uses SQLite's online backup API, clears sessions and recovery codes in memory, checks integrity and encrypts before publishing. Each successful run keeps the latest seven matching snapshots. A failed schedule can leave old files longer. Copy encrypted archives to separate storage for protection against host loss.
+On the host, substitute the live database, backup directory and public recipient paths. Schedule this command daily and monitor failures. It uses SQLite's online backup API, clears sessions, invitations and recovery codes in memory, checks integrity and encrypts before publishing. Each successful run keeps the latest seven matching snapshots. A failed schedule can leave old files longer. Copy encrypted archives to separate storage for protection against host loss.
 
 ```sh
 python3 ops/backup.py backup journal.sqlite backups backup.pub
@@ -119,4 +119,4 @@ python3 ops/backup.py verify archive.sqlite.age backup.key
 python3 ops/backup.py restore archive.sqlite.age backup.key restored.sqlite
 ```
 
-Test in isolation. Before reopening access, stop the service, preserve the current database and sidecars, reconcile deletions, older passwords and linked identities, and point the service at the new file. Require affected users to renew recovery codes. Restored backups can reverse account changes. Publish your retention policy and explain any changes to the preview notice at `/privacy`.
+Test in isolation. Before reopening access, stop the service, preserve the current database and sidecars, reconcile deletions, revoked group memberships, older passwords and linked identities, and point the service at the new file. Require affected users to renew recovery codes. Restored backups can reverse account changes. Publish your retention policy and explain any changes to the preview notice at `/privacy`.
