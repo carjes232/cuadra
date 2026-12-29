@@ -6,13 +6,23 @@
 
 **Want to use multiple devices?** [Set up accounts and your own server](HOSTING.md) from the source checkout. Run `npm ci` and `npm run host` with Node.js 22.13 or later on the Node 22 line. Open [Cuadra](http://127.0.0.1:4174) or [try the demo](http://127.0.0.1:4174/demo/).
 
-[Download the 0.11.0 offline demo](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-0.11.0-preview.zip) · [21-second walkthrough (MP4)](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-dinner-EN.mp4) · [Run from source](#try-it-locally) · [Contribute](CONTRIBUTING.md)
+[Download the 0.15.0 offline demo](https://github.com/carjes232/cuadra/releases/download/v0.15.0/Cuadra-0.15.0-preview.zip) · [21-second walkthrough (MP4)](https://github.com/carjes232/cuadra/releases/download/v0.11.0/Cuadra-dinner-EN.mp4) · [Run from source](#try-it-locally) · [Contribute](CONTRIBUTING.md)
 
 ![Cuadra. I paid $90. I spent $30. A dinner for three leaves each guest with a $30 share.](docs/images/cuadra.png)
 
 **Use fictional details only.** This is a developer preview. In the demo, your journal stays in memory unless you choose **Save on device**. Saved data is unencrypted. Signed-in journals save to the host and are readable by its operator. For password recovery, generate a one-use code in **Account** before losing access. There is no email reset. [Read about privacy and upgrades](#offline-use-and-local-saving).
 
 **Self-hosting options** · Choose passwords, Google sign-in, both, or a demo without accounts. [Configure sign-in](HOSTING.md#choose-sign-in-options). Google sign-in stays hidden until configured.
+
+## A shared weekend in 0.15.0
+
+Two people split a €50 dinner and a €20 taxi. They spent €10 over their budget. The guest owes the host €15. After the guest pays outside Cuadra, the host can confirm or reject the record.
+
+| Shared group | Recipient’s view |
+| --- | --- |
+| ![Group showing €70 spent and a €15 suggested repayment](docs/images/shared-group.png) | ![Pending repayment with confirmation and rejection options](docs/images/confirm-payment.png) |
+
+[Try it with two accounts](docs/shared-groups.md) or [review receipt photos and bank CSVs](INBOX.md). Shared groups require a hosted account. The offline demo keeps its groups on one device.
 
 ## Try it locally
 

@@ -1,5 +1,14 @@
 # Changes
 
+## 0.15.0
+
+- Invite people to a shared expense group, approve requests with a verification code and track spending against a group budget. Each group uses one currency. Members see its full history, including earlier purchases.
+- Scan English and Spanish receipts locally. Split by item, open lines for claims and close claims when everyone agrees. Photos stay on the scanning device.
+- Record payments made outside Cuadra. Pending records affect balances immediately. Recipients can reject a payment or confirm and lock it. Cuadra never moves money.
+- Follow recent activity and unread counts in the app. Updates use polling while the app is open. There are no push notifications.
+- Review multiple photos and bank CSVs in the inbox. Save drafts on a device or opt in to syncing structured drafts across signed-in devices. Check merchant suggestions before posting.
+- Self-hosters should back up SQLite before upgrading. Startup adds inbox and group tables. Existing journal exports exclude shared groups and pending drafts. The offline demo has no accounts or collaboration.
+
 ## 0.14.0
 
 - Hosted accounts can preview and replace a journal from an export, check session counts and sign out other sessions.
